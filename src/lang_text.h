@@ -1047,6 +1047,38 @@ X(REC_BUSY, "正在录屏，请先停止", "正在錄影，請先停止", "Recor
 X(REC_SAVING, "正在保存…", "正在儲存…", "Saving…", "保存中…", "저장 중…", "Enregistrement…",
   "Wird gespeichert…", "Guardando…")
 X(REC_PAUSED, "已暂停", "已暫停", "Paused", "一時停止", "일시 정지", "En pause", "Pausiert", "En pausa")
+X(REC_START, "开始录制  Enter", "開始錄影  Enter", "Start  Enter", "録画開始  Enter", "녹화 시작  Enter",
+  "Démarrer  Entrée", "Starten  Eingabe", "Iniciar  Intro")
+X(REC_CANCEL, "取消  Esc", "取消  Esc", "Cancel  Esc", "キャンセル  Esc", "취소  Esc", "Annuler  Échap",
+  "Abbrechen  Esc", "Cancelar  Esc")
+X(REC_STOP, "停止录制", "停止錄影", "Stop recording", "録画を停止", "녹화 중지", "Arrêter l'enregistrement",
+  "Aufnahme stoppen", "Detener grabación")
+X(REC_PAUSE, "暂停  Ctrl+Shift+P", "暫停  Ctrl+Shift+P", "Pause  Ctrl+Shift+P", "一時停止  Ctrl+Shift+P",
+  "일시 정지  Ctrl+Shift+P", "Pause  Ctrl+Shift+P", "Pause  Ctrl+Shift+P", "Pausar  Ctrl+Shift+P")
+X(REC_RESUME, "继续  Ctrl+Shift+P", "繼續  Ctrl+Shift+P", "Resume  Ctrl+Shift+P", "再開  Ctrl+Shift+P",
+  "재개  Ctrl+Shift+P", "Reprendre  Ctrl+Shift+P", "Fortsetzen  Ctrl+Shift+P", "Reanudar  Ctrl+Shift+P")
+X(REC_DISCARD, "放弃录制", "放棄錄影", "Discard recording", "録画を破棄", "녹화 버리기",
+  "Supprimer l'enregistrement", "Aufnahme verwerfen", "Descartar grabación")
+X(REC_CURSOR, "录制鼠标", "錄製游標", "Record cursor", "カーソルを録画", "커서 녹화", "Capturer le curseur",
+  "Cursor aufnehmen", "Grabar cursor")
+X(REC_CLICK_FX, "点击高亮", "點擊高亮", "Click highlight", "クリック強調", "클릭 강조", "Surligner les clics",
+  "Klick hervorheben", "Resaltar clics")
+X(REC_COUNTDOWN, "倒计时", "倒數計時", "Countdown", "カウントダウン", "카운트다운", "Compte à rebours",
+  "Countdown", "Cuenta atrás")
+X(REC_AUD_OFF, "无声", "無聲", "Off", "無音", "끔", "Muet", "Aus", "Sin audio")
+X(REC_AUD_SYS, "系统音", "系統音", "System", "システム", "시스템", "Système", "System", "Sistema")
+X(REC_AUD_MIC, "麦克风", "麥克風", "Mic", "マイク", "마이크", "Micro", "Mikro", "Micro")
+X(REC_AUD_BOTH, "全部", "全部", "Both", "両方", "모두", "Les deux", "Beide", "Ambos")
+X(REC_MUTE, "静音", "靜音", "Mute", "ミュート", "음소거", "Couper le son", "Stummschalten", "Silenciar")
+X(REC_UNMUTE, "取消静音", "取消靜音", "Unmute", "ミュート解除", "음소거 해제", "Réactiver le son",
+  "Ton einschalten", "Activar audio")
+X(REC_COPY_FILE, "复制文件", "複製檔案", "Copy file", "ファイルをコピー", "파일 복사", "Copier le fichier",
+  "Datei kopieren", "Copiar archivo")
+X(REC_OPEN_DIR, "打开位置", "開啟位置", "Open folder", "フォルダを開く", "폴더 열기", "Ouvrir le dossier",
+  "Ordner öffnen", "Abrir carpeta")
+X(REC_PLAY, "播放", "播放", "Play", "再生", "재생", "Lire", "Abspielen", "Reproducir")
+X(REC_COPY_PATH, "复制路径", "複製路徑", "Copy path", "パスをコピー", "경로 복사", "Copier le chemin",
+  "Pfad kopieren", "Copiar ruta")
 
 /* ---- pins (pin.c) ---- */
 X(PIN_OPACITY, "不透明度 %d%%", "不透明度 %d%%", "Opacity %d%%", "不透明度 %d%%", "불투명도 %d%%", "Opacité %d%%",

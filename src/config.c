@@ -3,6 +3,7 @@
  * without it everything uses the defaults. */
 #include "config.h"
 #include "lang.h"
+#include "ov_layout.inc"
 
 static const struct {
     const WCHAR *name;
@@ -109,6 +110,13 @@ void config_defaults(Config *c)
     c->exit_ask = true;
     c->color_hex = true;
     c->cross_color = 0x00D6F5;
+    c->detect = DETECT_ELEMENTS;
+    c->rec_format = REC_FMT_MP4;
+    c->rec_fps = 30;
+    c->rec_countdown = 3;
+    c->rec_cursor = true;
+    c->rec_click_fx = false;
+    c->rec_audio = REC_AUD_OFF;
 }
 
 void config_path(WCHAR *out, int cap) { ini_path(out, cap); }
@@ -118,6 +126,8 @@ static const WCHAR *kHkKeys[HK_COUNT] = {NULL,           L"hotkey",        L"cop
                                          L"ocr_hotkey",   L"ocr_copy_hotkey"};
 static const WCHAR *kThemes[] = {L"auto", L"light", L"dark"}; /* by THEME_* */
 static const WCHAR *kDetects[] = {L"controls", L"windows", L"elements"}; /* by DETECT_* */
+static const WCHAR *kRecFormats[] = {L"mp4", L"gif"}; /* by REC_FMT_* */
+static const WCHAR *kRecAudios[] = {L"off", L"system", L"mic", L"both"}; /* by REC_AUD_* */
 /* the file names: two or more of y M d H m s in a row stand for that part of the time */
 static const WCHAR *kNames[NAME_COUNT] = {L"sniplite_yyyy-MM-dd_HH-mm-ss",   L"sniplite_yyyyMMdd_HHmmss",
                                           L"Screenshot_yyyy-MM-dd_HH-mm-ss", L"Screenshot_yyyyMMdd_HHmmss",
@@ -217,15 +227,15 @@ static void ini_utf8(const char *text, const char *key, WCHAR *out, int cap)
     }
 }
 
-/* which of the n words of k the setting key holds: the first when it is none of them */
-static int ini_pick(const WCHAR *path, const WCHAR *key, const WCHAR *const *k, int n)
+/* which of the n words of k the setting key holds: dflt when missing or unrecognized */
+static int ini_pick(const WCHAR *path, const WCHAR *key, const WCHAR *const *k, int n, int dflt)
 {
     WCHAR v[64];
-    GetPrivateProfileStringW(L"sniplite", key, k[0], v, COUNTOF(v), path);
-    for (int i = n - 1; i > 0; i--)
+    GetPrivateProfileStringW(L"sniplite", key, k[dflt], v, COUNTOF(v), path);
+    for (int i = 0; i < n; i++)
         if (arg_eq(v, k[i]))
             return i;
-    return 0;
+    return dflt;
 }
 
 static int hex_value(WCHAR c)
@@ -289,12 +299,20 @@ bool config_load(Config *c)
     GetPrivateProfileStringW(L"sniplite", L"cross_color", L"00D6F5", v, COUNTOF(v), path);
     c->cross_color = color_value(v, 0x00D6F5);
     c->block_fullscreen = GetPrivateProfileIntW(L"sniplite", L"block_fullscreen", 0, path) != 0;
-    c->theme = ini_pick(path, L"theme", kThemes, COUNTOF(kThemes));
-    c->detect = ini_pick(path, L"detect", kDetects, COUNTOF(kDetects));
-    c->name = ini_pick(path, L"file_name", kNames, NAME_COUNT);
+    c->theme = ini_pick(path, L"theme", kThemes, COUNTOF(kThemes), THEME_AUTO);
+    c->detect = ini_pick(path, L"detect", kDetects, COUNTOF(kDetects), DETECT_ELEMENTS);
+    c->name = ini_pick(path, L"file_name", kNames, NAME_COUNT, 0);
     c->app_name = GetPrivateProfileIntW(L"sniplite", L"app_name", 0, path) != 0;
     c->app_title = GetPrivateProfileIntW(L"sniplite", L"app_title", 0, path) != 0;
     c->open_capture = GetPrivateProfileIntW(L"sniplite", L"open_capture", 0, path) != 0;
+    c->rec_format = ini_pick(path, L"rec_format", kRecFormats, COUNTOF(kRecFormats), REC_FMT_MP4);
+    int rfps = (int)GetPrivateProfileIntW(L"sniplite", L"rec_fps", 30, path);
+    c->rec_fps = (rfps == 10 || rfps == 15 || rfps == 30 || rfps == 60) ? rfps : 30;
+    int rcd = (int)GetPrivateProfileIntW(L"sniplite", L"rec_countdown", 3, path);
+    c->rec_countdown = rcd > 0 ? 3 : 0;
+    c->rec_cursor = GetPrivateProfileIntW(L"sniplite", L"rec_cursor", 1, path) != 0;
+    c->rec_click_fx = GetPrivateProfileIntW(L"sniplite", L"rec_click_fx", 0, path) != 0;
+    c->rec_audio = ini_pick(path, L"rec_audio", kRecAudios, COUNTOF(kRecAudios), REC_AUD_OFF);
     char *text = ini_text(path);
     ini_utf8(text, "save_dir", c->save_dir, COUNTOF(c->save_dir));
     if (!c->save_dir[0]) /* as 1.4 called it */
@@ -335,6 +353,9 @@ bool config_save(const Config *c)
     str_add(&s, c->save_dir); /* by itself: str_addf stops at 1024 characters */
     str_add(&s, L"\r\nrec_dir=");
     str_add(&s, c->rec_dir);
+    str_addf(&s, L"\r\nrec_format=%s\r\nrec_fps=%d\r\nrec_countdown=%d\r\nrec_cursor=%d\r\nrec_click_fx=%d\r\nrec_audio=%s",
+             kRecFormats[CLAMPI(c->rec_format, 0, 1)], c->rec_fps, c->rec_countdown, c->rec_cursor ? 1 : 0,
+             c->rec_click_fx ? 1 : 0, kRecAudios[CLAMPI(c->rec_audio, 0, 3)]);
     str_add(&s, L"\r\nlast_dir=");
     str_add(&s, c->last_dir);
     str_add(&s, L"\r\n");
@@ -388,5 +409,18 @@ void config_set_last_dir(const WCHAR *dir)
     Config c;
     config_load(&c);
     lstrcpynW(c.last_dir, dir, COUNTOF(c.last_dir));
+    config_save(&c);
+}
+
+void config_set_rec(int format, int fps, int countdown, bool cursor, bool click_fx, int audio)
+{
+    Config c;
+    config_load(&c);
+    c.rec_format = CLAMPI(format, REC_FMT_MP4, REC_FMT_GIF);
+    c.rec_fps = (fps == 10 || fps == 15 || fps == 30 || fps == 60) ? fps : 30;
+    c.rec_countdown = countdown > 0 ? 3 : 0;
+    c.rec_cursor = cursor;
+    c.rec_click_fx = click_fx;
+    c.rec_audio = CLAMPI(audio, REC_AUD_OFF, REC_AUD_BOTH);
     config_save(&c);
 }

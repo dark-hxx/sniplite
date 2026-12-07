@@ -387,3 +387,135 @@ void img_destroy(Img *im)
         DeleteObject(im->bmp);
     memset(im, 0, sizeof *im);
 }
+
+#if !defined(CONSOLE) && !defined(SETUP)
+void win_set_hollow_rgn(HWND hwnd, int w, int h, int t)
+{
+    if (!hwnd || w <= 0 || h <= 0 || t <= 0)
+        return;
+    HRGN ring = CreateRectRgn(0, 0, w + 2 * t, h + 2 * t);
+    HRGN hole = CreateRectRgn(t, t, t + w, t + h);
+    if (ring && hole) {
+        CombineRgn(ring, ring, hole, RGN_DIFF);
+        DeleteObject(hole);
+        SetWindowRgn(hwnd, ring, TRUE);
+    } else {
+        if (ring)
+            DeleteObject(ring);
+        if (hole)
+            DeleteObject(hole);
+    }
+}
+
+HWND win_make_frame(const WCHAR *cls, RECT rc, int t, DWORD extra_ex)
+{
+    int w = rc.right - rc.left, h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0 || t <= 0)
+        return NULL;
+    HWND wnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | extra_ex, cls, L"sniplite",
+                               WS_POPUP, rc.left - t, rc.top - t, w + 2 * t, h + 2 * t, NULL, NULL,
+                               GetModuleHandleW(NULL), NULL);
+    if (!wnd)
+        return NULL;
+    SetWindowDisplayAffinity(wnd, 0x11); /* WDA_EXCLUDEFROMCAPTURE */
+    if (extra_ex & WS_EX_LAYERED)
+        SetLayeredWindowAttributes(wnd, 0, 255, LWA_ALPHA);
+    win_set_hollow_rgn(wnd, w, h, t);
+    return wnd;
+}
+
+void win_move_frame(HWND hwnd, RECT rc, int t)
+{
+    int w = rc.right - rc.left, h = rc.bottom - rc.top;
+    if (!hwnd || w <= 0 || h <= 0 || t <= 0)
+        return;
+    SetWindowPos(hwnd, HWND_TOPMOST, rc.left - t, rc.top - t, w + 2 * t, h + 2 * t,
+                 SWP_NOACTIVATE | SWP_NOZORDER);
+    win_set_hollow_rgn(hwnd, w, h, t);
+}
+
+bool theme_is_dark(int theme_setting)
+{
+    if (theme_setting == 2) /* THEME_DARK */
+        return true;
+    if (theme_setting == 1) /* THEME_LIGHT */
+        return false;
+    typedef LSTATUS(WINAPI *PFN_RegGetValueW)(HKEY, LPCWSTR, LPCWSTR, DWORD, LPDWORD, PVOID, LPDWORD);
+    static PFN_RegGetValueW get;
+    if (!get) {
+        HMODULE k = GetModuleHandleW(L"kernelbase.dll");
+        if (k)
+            get = (PFN_RegGetValueW)(void *)GetProcAddress(k, "RegGetValueW");
+    }
+    DWORD light = 1, n = sizeof light;
+    if (get && get(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                   L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light, &n) == ERROR_SUCCESS)
+        return !light;
+    return false;
+}
+
+bool clip_put_file(HWND owner, const WCHAR *path)
+{
+    if (!path || !path[0])
+        return false;
+    typedef struct {
+        DWORD pFiles;
+        POINT pt;
+        BOOL fNC;
+        BOOL fWide;
+    } DropFiles;
+    size_t nch = wcslen(path);
+    size_t bytes = sizeof(DropFiles) + (nch + 2) * sizeof(WCHAR);
+    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, bytes);
+    if (!h)
+        return false;
+    DropFiles *df = GlobalLock(h);
+    if (!df) {
+        GlobalFree(h);
+        return false;
+    }
+    df->pFiles = sizeof(DropFiles);
+    df->fWide = TRUE;
+    memcpy((uint8_t *)df + sizeof(DropFiles), path, nch * sizeof(WCHAR));
+    GlobalUnlock(h);
+    bool ok = false;
+    for (int i = 0; i < 10; i++) {
+        if (OpenClipboard(owner)) {
+            EmptyClipboard();
+            ok = SetClipboardData(15 /* CF_HDROP */, h) != NULL;
+            CloseClipboard();
+            break;
+        }
+        Sleep(10);
+    }
+    if (!ok)
+        GlobalFree(h);
+    return ok;
+}
+
+bool shell_open(const WCHAR *file, const WCHAR *params)
+{
+    typedef HINSTANCE(WINAPI *PFN_ShellExecuteW)(HWND, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, INT);
+    HMODULE sh = LoadLibraryW(L"shell32.dll");
+    if (!sh)
+        return false;
+    PFN_ShellExecuteW exec = (PFN_ShellExecuteW)(void *)GetProcAddress(sh, "ShellExecuteW");
+    bool ok = exec && (INT_PTR)exec(NULL, NULL, file, params, NULL, SW_SHOWNORMAL) > 32;
+    FreeLibrary(sh);
+    return ok;
+}
+
+bool shell_reveal_file(const WCHAR *path)
+{
+    if (!path || !path[0])
+        return false;
+    WCHAR explorer[MAX_PATH + 16];
+    UINT n = GetSystemWindowsDirectoryW(explorer, MAX_PATH);
+    if (!n || n >= MAX_PATH)
+        return false;
+    lstrcatW(explorer, L"\\explorer.exe");
+    WCHAR arg[2 * MAX_PATH + 16];
+    wsprintfW(arg, L"/select,\"%s\"", path);
+    return shell_open(explorer, arg);
+}
+#endif
