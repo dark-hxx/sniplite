@@ -5,6 +5,8 @@
 /* the last two are for text: taken from the system only while the text recognition module is there */
 enum { HK_CAPTURE = 1, HK_COPY, HK_QUICK, HK_PIN, HK_TOGGLE, HK_PICK, HK_RECORD, HK_OCR, HK_OCRCOPY, HK_COUNT };
 enum { THEME_AUTO, THEME_LIGHT, THEME_DARK }; /* the capture's bars: as Windows is set, or always one */
+enum { REC_FMT_MP4 = 0, REC_FMT_GIF = 1 };
+enum { REC_AUD_OFF = 0, REC_AUD_SYS = 1, REC_AUD_MIC = 2, REC_AUD_BOTH = 3 };
 /* the file names to choose from; at most so many characters of a program's name in front of one; room for the
  * longest, the program's name and its "_" included, with its 0 */
 enum { NAME_COUNT = 7, APP_CAP = 40, NAME_CAP = APP_CAP + 1 + 32 };
@@ -29,6 +31,12 @@ typedef struct {
     bool open_capture;                /* sniplite opened by hand starts a capture, and quits when it is done */
     WCHAR save_dir[MAX_PATH];         /* default save location; empty: the desktop */
     WCHAR rec_dir[MAX_PATH];          /* where recordings go; empty: save_dir, then the desktop */
+    int rec_format;                   /* REC_FMT_MP4, REC_FMT_GIF */
+    int rec_fps;                      /* 10, 15, 30, 60 */
+    int rec_countdown;                /* 0 or 3 seconds */
+    bool rec_cursor;                  /* capture mouse pointer */
+    bool rec_click_fx;                /* mouse click ripple highlight */
+    int rec_audio;                    /* REC_AUD_* */
     WCHAR last_dir[MAX_PATH];         /* the folder of the file last saved through the save dialog */
     WCHAR block_apps[256];            /* no hotkeys while a program of these is in front: file names, | between them */
 } Config;
@@ -40,6 +48,7 @@ void config_set_pin_top(bool on);            /* that one setting, changed from a
 void config_set_exit_ask(bool on);           /* and that one, from the question itself */
 void config_set_last_dir(const WCHAR *dir);  /* and the save dialog's folder, after it closed */
 void config_set_color_hex(bool on);          /* and the picker's HEX / RGB, from the picker */
+void config_set_rec(int format, int fps, int countdown, bool cursor, bool click_fx, int audio);
 void config_path(WCHAR *out, int cap);
 /* The name of a file made at that time, without its ending. app: a program's file name or a window's title to put in
  * front of it with a "_", or NULL; as name_app makes it. out: NAME_CAP characters; returns its length. */

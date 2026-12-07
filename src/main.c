@@ -514,23 +514,12 @@ static FARPROC kernelbase(const char *name)
 
 static void theme_apply(void)
 {
-    typedef LSTATUS(WINAPI *PFN_RegGetValueW)(HKEY, LPCWSTR, LPCWSTR, DWORD, LPDWORD, PVOID, LPDWORD);
-    static PFN_RegGetValueW get;
     if (ov_active()) {
         SetTimer(D.hwnd, TIMER_THEME, 500, NULL);
         return;
     }
     KillTimer(D.hwnd, TIMER_THEME);
-    bool dark = D.cfg.theme == THEME_DARK;
-    if (D.cfg.theme == THEME_AUTO) {
-        if (!get)
-            get = (PFN_RegGetValueW)(void *)kernelbase("RegGetValueW");
-        DWORD light = 1, n = sizeof light;
-        if (get && get(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
-                       RRF_RT_REG_DWORD, NULL, &light, &n) == ERROR_SUCCESS)
-            dark = !light;
-    }
-    ui_pal = dark ? kPalDark : kPalLight;
+    ui_pal = theme_is_dark(D.cfg.theme) ? kPalDark : kPalLight;
 }
 
 /* Apply settings. force_keys re-registers every hotkey (after the preferences window). */
@@ -1682,6 +1671,7 @@ typedef struct {
 /* What that thread tells the window thread when the helper has ended. */
 typedef struct {
     int code;
+    int duration_ms;
     POINT at;
     WCHAR path[2 * MAX_PATH];
 } RecDone;
@@ -1718,12 +1708,43 @@ static DWORD WINAPI rec_start_thread(void *arg)
     bool ok = rec_path(rs, path, COUNTOF(path)) && GetModuleFileNameW(NULL, exe, COUNTOF(exe)) > 0;
     if (ok) {
         wsprintfW(cmd, L"\"%s\" --record %d %d %d %d \"%s\"", exe, rs->x, rs->y, rs->w, rs->h, path);
+        SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
+        HANDLE rd = NULL, wr = NULL;
+        bool has_pipe = CreatePipe(&rd, &wr, &sa, 0) != 0;
+        if (has_pipe)
+            SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
         STARTUPINFOW si = {sizeof si};
         PROCESS_INFORMATION pi;
-        si.dwFlags = STARTF_FORCEOFFFEEDBACK;
-        ok = CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi) != 0;
+        si.dwFlags = STARTF_FORCEOFFFEEDBACK | (has_pipe ? STARTF_USESTDHANDLES : 0);
+        if (has_pipe)
+            si.hStdOutput = wr;
+        ok = has_pipe ? spawn_inheriting(exe, cmd, &si, &wr, 1, &pi)
+                      : (CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi) != 0);
+        if (wr)
+            CloseHandle(wr);
         if (ok) {
             CloseHandle(pi.hThread);
+            WCHAR out_buf[2 * MAX_PATH + 32] = L"";
+            int dur_ms = 0;
+            if (rd) {
+                DWORD total = 0, got = 0;
+                while (total + sizeof(WCHAR) < sizeof(out_buf) &&
+                       ReadFile(rd, (uint8_t *)out_buf + total, (DWORD)(sizeof(out_buf) - sizeof(WCHAR) - total), &got, NULL) &&
+                       got > 0)
+                    total += got;
+                out_buf[total / sizeof(WCHAR)] = 0;
+                CloseHandle(rd);
+                WCHAR *nl = wcschr(out_buf, L'\n');
+                if (nl) *nl = 0;
+                WCHAR *tab = wcschr(out_buf, L'\t');
+                if (tab) {
+                    *tab++ = 0;
+                    while (*tab >= L'0' && *tab <= L'9')
+                        dur_ms = dur_ms * 10 + (*tab++ - L'0');
+                }
+                if (out_buf[0])
+                    lstrcpynW(path, out_buf, COUNTOF(path));
+            }
             WaitForSingleObject(pi.hProcess, INFINITE);
             DWORD code = 1;
             GetExitCodeProcess(pi.hProcess, &code);
@@ -1731,6 +1752,7 @@ static DWORD WINAPI rec_start_thread(void *arg)
             RecDone *d = mem_alloc(sizeof *d);
             if (d) {
                 d->code = (int)code;
+                d->duration_ms = dur_ms;
                 d->at = rs->at;
                 lstrcpynW(d->path, path, COUNTOF(d->path));
             }
@@ -1739,6 +1761,8 @@ static DWORD WINAPI rec_start_thread(void *arg)
             mem_free(rs);
             return 0;
         }
+        if (rd)
+            CloseHandle(rd);
     }
     mem_free(rs);
     PostMessageW(D.hwnd, WM_APP_REC_DONE, 1, 0);
@@ -2078,8 +2102,8 @@ static __attribute__((noinline)) void rec_message(WPARAM failed, LPARAM lp)
         notice_corner(T(REC_FAILED), L"", at, 4000);
     } else if (d) {
         if (d->code == 0) {
-            notice_corner(T(REC_SAVED), d->path, d->at, 3000);
-        } else {
+            notice_record_saved(d->path, d->duration_ms, d->at);
+        } else if (d->code != EXIT_CANCELLED) {
             DeleteFileW(d->path); /* a helper that crashed can leave it half written */
             notice_corner(T(REC_FAILED), L"", d->at, 4000);
         }
@@ -2177,8 +2201,13 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             if (!ov_active())
                 ov_begin_pick();
         } else if (wp == HK_RECORD) {
-            if (!ov_active() && !g_rec_busy)
+            if (g_rec_busy) {
+                HWND rw = FindWindowW(REC_CLASS, NULL);
+                if (rw)
+                    PostMessageW(rw, REC_WM_STOP, 0, 0);
+            } else if (!ov_active()) {
                 ov_begin_record();
+            }
         } else if (wp == HK_OCR || wp == HK_OCRCOPY) {
             ocr_capture(wp == HK_OCRCOPY);
         }

@@ -25,6 +25,7 @@
  * sniplite.exe --ocr-file <picture> [--tab] prints a picture's text instead (UTF-8,
  * on standard output): for scripts. */
 #include "ocr.h"
+#include "draw.h"
 #include "image.h"
 #include "lang.h"
 #include "overlay.h"
@@ -33,6 +34,9 @@
 #include "ov_layout.inc"
 #include <dwmapi.h>
 #include <math.h>
+#include <windowsx.h>
+
+extern const uint32_t *ui_pal;
 
 #define PANEL_CLASS L"sniplite.text"
 #define NOTICE_CLASS L"sniplite.notice"
@@ -550,11 +554,262 @@ void notice_corner(const WCHAR *line, const WCHAR *path, POINT on_monitor, int s
     notice_show(line, path, stay_ms);
 }
 
+/* ---- interactive post-recording corner card ------------------------------------- */
+
+#define RCARD_CLASS L"sniplite.reccard"
+enum { RCB_NONE = 0, RCB_COPY_FILE, RCB_OPEN_DIR, RCB_PLAY, RCB_COPY_PATH, RCB_CLOSE };
+
+static struct {
+    HWND hwnd;
+    Img img;
+    float s;
+    POINT at;
+    WCHAR path[2 * MAX_PATH];
+    WCHAR name[MAX_PATH];
+    WCHAR meta[64];
+    WCHAR flash[32];
+    int alpha;
+    int hover, down;
+    bool mouse_in;
+    RECT btn[5]; /* RCB_COPY_FILE..RCB_CLOSE */
+} RC;
+
+static int rc_px(float v) { return (int)lroundf(v * RC.s); }
+
+static int rc_hit(POINT p)
+{
+    for (int i = 0; i < 5; i++)
+        if (PtInRect(&RC.btn[i], p))
+            return i + 1;
+    return RCB_NONE;
+}
+
+static void rc_paint(HWND h)
+{
+    PAINTSTRUCT ps;
+    HDC win = BeginPaint(h, &ps);
+    RECT rc;
+    GetClientRect(h, &rc);
+    if (RC.img.w != rc.right || RC.img.h != rc.bottom) {
+        img_destroy(&RC.img);
+        img_create(&RC.img, rc.right, rc.bottom);
+    }
+    if (RC.img.px) {
+        Surf s = surf_img(&RC.img, 0, 0);
+        d_fill(&s, rc, ui_pal[P_BG]);
+        d_frame(&s, rc, 1, ui_pal[P_EDGE]);
+        float isz = (float)rc_px(16);
+        int pad = rc_px(12);
+
+        /* Header: check icon + "Recording saved" (or copied flash) + close X */
+        d_icon(&s, IC_OK, (float)pad, (float)rc_px(11), isz, ui_pal[P_OK]);
+        HFONT f1 = ui_font(RC.s, 13.f), f2 = ui_font(RC.s, 11.f);
+        HGDIOBJ old = SelectObject(RC.img.dc, f1);
+        SetBkMode(RC.img.dc, TRANSPARENT);
+        uint32_t fg = ui_pal[P_ICON], note = ui_pal[P_NOTE];
+        SetTextColor(RC.img.dc, RGB(fg >> 16, fg >> 8 & 255, fg & 255));
+        RECT tr = {pad + rc_px(22), rc_px(9), RC.btn[RCB_CLOSE - 1].left - rc_px(4), rc_px(29)};
+        DrawTextW(RC.img.dc, RC.flash[0] ? RC.flash : T(REC_SAVED), -1, &tr,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+
+        /* Close button */
+        RECT cb = RC.btn[RCB_CLOSE - 1];
+        if (RC.hover == RCB_CLOSE)
+            d_fill(&s, cb, ui_pal[RC.down == RCB_CLOSE ? P_DOWN : P_HOVER]);
+        float csz = (float)rc_px(13);
+        d_icon(&s, IC_CLOSE, (float)(cb.left + cb.right) * 0.5f - csz * 0.5f,
+               (float)(cb.top + cb.bottom) * 0.5f - csz * 0.5f, csz, fg);
+
+        /* Filename + metadata */
+        SelectObject(RC.img.dc, f2);
+        SetTextColor(RC.img.dc, RGB(note >> 16, note >> 8 & 255, note & 255));
+        RECT nr = {pad, rc_px(32), rc.right - pad, rc_px(48)};
+        DrawTextW(RC.img.dc, RC.name, -1, &nr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        RECT mr = {pad, rc_px(48), rc.right - pad, rc_px(64)};
+        DrawTextW(RC.img.dc, RC.meta, -1, &mr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+        /* 4 action buttons */
+        const int icons[4] = {IC_COPY, IC_FOLDER, IC_PLAY, IC_COPY};
+        const WCHAR *labels[4] = {T(REC_COPY_FILE), T(REC_OPEN_DIR), T(REC_PLAY), T(REC_COPY_PATH)};
+        for (int i = 0; i < 4; i++) {
+            int id = i + 1;
+            RECT b = RC.btn[i];
+            d_fill(&s, b, ui_pal[RC.hover == id ? (RC.down == id ? P_DOWN : P_HOVER) : P_BG]);
+            d_frame(&s, b, 1, ui_pal[RC.hover == id ? P_ACCENT : P_SEP]);
+            float bisz = (float)rc_px(13);
+            d_icon(&s, icons[i], (float)(b.left + rc_px(6)),
+                   (float)(b.top + b.bottom) * 0.5f - bisz * 0.5f, bisz,
+                   ui_pal[RC.hover == id ? P_ICON_ON : P_ICON]);
+            RECT lr = {b.left + rc_px(22), b.top, b.right - rc_px(4), b.bottom};
+            SetTextColor(RC.img.dc, RGB(fg >> 16, fg >> 8 & 255, fg & 255));
+            DrawTextW(RC.img.dc, labels[i], -1, &lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        }
+        SelectObject(RC.img.dc, old);
+        DeleteObject(f1);
+        DeleteObject(f2);
+        BitBlt(win, 0, 0, rc.right, rc.bottom, RC.img.dc, 0, 0, SRCCOPY);
+    }
+    EndPaint(h, &ps);
+}
+
+static LRESULT CALLBACK rc_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+{
+    switch (m) {
+    case WM_ERASEBKGND: return 1;
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_PAINT: rc_paint(h); return 0;
+    case WM_DESTROY:
+        img_destroy(&RC.img);
+        RC.hwnd = NULL;
+        return 0;
+    case WM_MOUSEMOVE: {
+        POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        if (!RC.mouse_in) {
+            RC.mouse_in = true;
+            KillTimer(h, TIMER_STAY);
+            KillTimer(h, TIMER_FADE);
+            if (RC.alpha != 245) {
+                RC.alpha = 245;
+                SetLayeredWindowAttributes(h, 0, (BYTE)RC.alpha, LWA_ALPHA);
+            }
+        }
+        int at = rc_hit(p);
+        if (at != RC.hover) {
+            RC.hover = at;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        SetCursor(LoadCursorW(NULL, at != RCB_NONE ? IDC_HAND : IDC_ARROW));
+        TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0};
+        TrackMouseEvent(&t);
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        RC.mouse_in = false;
+        RC.hover = RC.down = RCB_NONE;
+        InvalidateRect(h, NULL, FALSE);
+        SetTimer(h, TIMER_STAY, 2000, NULL);
+        return 0;
+    case WM_LBUTTONDOWN: {
+        POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        RC.down = rc_hit(p);
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    }
+    case WM_LBUTTONUP: {
+        POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        int at = rc_hit(p), was = RC.down;
+        RC.down = RCB_NONE;
+        InvalidateRect(h, NULL, FALSE);
+        if (at != RCB_NONE && at == was) {
+            if (at == RCB_COPY_FILE) {
+                if (clip_put_file(h, RC.path))
+                    lstrcpynW(RC.flash, T(PIN_COPIED), COUNTOF(RC.flash));
+                InvalidateRect(h, NULL, FALSE);
+            } else if (at == RCB_COPY_PATH) {
+                if (clip_put_text(h, RC.path))
+                    lstrcpynW(RC.flash, T(PIN_COPIED), COUNTOF(RC.flash));
+                InvalidateRect(h, NULL, FALSE);
+            } else if (at == RCB_OPEN_DIR) {
+                shell_reveal_file(RC.path);
+                ShowWindow(h, SW_HIDE);
+            } else if (at == RCB_PLAY) {
+                shell_open(RC.path, NULL);
+                ShowWindow(h, SW_HIDE);
+            } else if (at == RCB_CLOSE) {
+                ShowWindow(h, SW_HIDE);
+            }
+        }
+        return 0;
+    }
+    case WM_TIMER:
+        if (wp == TIMER_STAY) {
+            KillTimer(h, TIMER_STAY);
+            SetTimer(h, TIMER_FADE, 16, NULL);
+        } else if ((RC.alpha -= 20) > 0) {
+            SetLayeredWindowAttributes(h, 0, (BYTE)RC.alpha, LWA_ALPHA);
+        } else {
+            KillTimer(h, TIMER_FADE);
+            ShowWindow(h, SW_HIDE);
+        }
+        return 0;
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+
+void notice_record_saved(const WCHAR *path, int duration_ms, POINT on_monitor)
+{
+    if (!path || !path[0])
+        return;
+    lstrcpynW(RC.path, path, COUNTOF(RC.path));
+    const WCHAR *base = wcsrchr(path, L'\\');
+    lstrcpynW(RC.name, base ? base + 1 : path, COUNTOF(RC.name));
+    RC.flash[0] = 0;
+    RC.at = on_monitor;
+    RC.s = dpi_scale_at(on_monitor);
+    if (RC.s < 1.f)
+        RC.s = 1.f;
+
+    uint64_t bytes = 0;
+    WIN32_FILE_ATTRIBUTE_DATA fad;
+    if (GetFileAttributesExW(path, GetFileExInfoStandard, &fad))
+        bytes = ((uint64_t)fad.nFileSizeHigh << 32) | fad.nFileSizeLow;
+    WCHAR sz[24];
+    if (bytes < 1024 * 1024)
+        wsprintfW(sz, L"%u KB", (unsigned)((bytes + 512) / 1024));
+    else {
+        unsigned mb10 = (unsigned)((bytes * 10 + 524288) / 1048576);
+        wsprintfW(sz, L"%u.%u MB", mb10 / 10, mb10 % 10);
+    }
+    int sec = duration_ms > 0 ? (duration_ms + 500) / 1000 : 0;
+    if (sec >= 3600)
+        wsprintfW(RC.meta, L"%d:%02d:%02d \x00B7 %s", sec / 3600, sec / 60 % 60, sec % 60, sz);
+    else
+        wsprintfW(RC.meta, L"%02d:%02d \x00B7 %s", sec / 60, sec % 60, sz);
+
+    if (!RC.hwnd) {
+        WNDCLASSW wc = {0};
+        wc.lpfnWndProc = rc_proc;
+        wc.hInstance = GetModuleHandleW(NULL);
+        wc.lpszClassName = RCARD_CLASS;
+        RegisterClassW(&wc);
+        RC.hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                                  RCARD_CLASS, L"sniplite", WS_POPUP, 0, 0, 0, 0, NULL, NULL, wc.hInstance, NULL);
+        if (!RC.hwnd)
+            return;
+        int round = 2;
+        DwmSetWindowAttribute(RC.hwnd, 33, &round, sizeof round);
+        SetWindowDisplayAffinity(RC.hwnd, 0x11);
+    }
+
+    int pad = rc_px(12), gap = rc_px(6);
+    int w = rc_px(372), h = rc_px(108);
+    int bw = (w - pad * 2 - gap * 3) / 4, bh = rc_px(28), by = h - pad - bh;
+    for (int i = 0; i < 4; i++)
+        SetRect(&RC.btn[i], pad + i * (bw + gap), by, pad + i * (bw + gap) + bw, by + bh);
+    int cs = rc_px(22);
+    SetRect(&RC.btn[RCB_CLOSE - 1], w - rc_px(8) - cs, rc_px(8), w - rc_px(8), rc_px(8) + cs);
+
+    MONITORINFO mi = {sizeof mi};
+    GetMonitorInfoW(MonitorFromPoint(on_monitor, MONITOR_DEFAULTTONEAREST), &mi);
+    int x = mi.rcWork.right - w - rc_px(16);
+    int y = mi.rcWork.bottom - h - rc_px(16);
+    RC.alpha = 245;
+    RC.hover = RC.down = RCB_NONE;
+    RC.mouse_in = false;
+    KillTimer(RC.hwnd, TIMER_FADE);
+    SetLayeredWindowAttributes(RC.hwnd, 0, (BYTE)RC.alpha, LWA_ALPHA);
+    SetWindowPos(RC.hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    InvalidateRect(RC.hwnd, NULL, FALSE);
+    UpdateWindow(RC.hwnd);
+    SetTimer(RC.hwnd, TIMER_STAY, 5500, NULL);
+}
+
 /* until it has faded */
 void notice_wait(void)
 {
     MSG m;
-    while (N.hwnd && IsWindowVisible(N.hwnd) && GetMessageW(&m, NULL, 0, 0) > 0)
+    while (((N.hwnd && IsWindowVisible(N.hwnd)) || (RC.hwnd && IsWindowVisible(RC.hwnd))) &&
+           GetMessageW(&m, NULL, 0, 0) > 0)
         DispatchMessageW(&m);
 }
 

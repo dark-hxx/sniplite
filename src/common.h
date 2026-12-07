@@ -125,3 +125,16 @@ typedef struct {
 } Img;
 bool img_create(Img *im, int w, int h);
 void img_destroy(Img *im);
+
+#if !defined(CONSOLE) && !defined(SETUP)
+/* Reusable capture-excluded hollow border window (scroll.c, rec.c). */
+void win_set_hollow_rgn(HWND hwnd, int w, int h, int t);
+HWND win_make_frame(const WCHAR *cls, RECT rc, int t, DWORD extra_ex);
+void win_move_frame(HWND hwnd, RECT rc, int t);
+/* Resolve THEME_AUTO / THEME_LIGHT / THEME_DARK against Windows dark mode. */
+bool theme_is_dark(int theme_setting);
+/* Clipboard CF_HDROP single-file copy & dynamic shell32 helpers. */
+bool clip_put_file(HWND owner, const WCHAR *path);
+bool shell_open(const WCHAR *file, const WCHAR *params);
+bool shell_reveal_file(const WCHAR *path);
+#endif

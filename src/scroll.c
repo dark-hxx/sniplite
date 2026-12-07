@@ -913,13 +913,7 @@ void long_begin(void)
     int t = MAXI(px(2), 2), gap = t + px(6);
 
     /* the frame: a ring just outside the region */
-    L.frame = make(WS_EX_LAYERED | WS_EX_TRANSPARENT, rc.left - t, rc.top - t, w + 2 * t, h + 2 * t);
-    if (L.frame) {
-        HRGN ring = CreateRectRgn(0, 0, w + 2 * t, h + 2 * t), hole = CreateRectRgn(t, t, t + w, t + h);
-        CombineRgn(ring, ring, hole, RGN_DIFF);
-        DeleteObject(hole);
-        SetWindowRgn(L.frame, ring, FALSE);
-    }
+    L.frame = win_make_frame(LONG_CLASS, rc, t, WS_EX_LAYERED | WS_EX_TRANSPARENT);
     /* the strip with the long picture: right of the region, else left of it, else none */
     int tw = CLAMPI(w / 5, px(90), px(180)), vx = rc.right + gap;
     if (vx + tw > mon->right)
