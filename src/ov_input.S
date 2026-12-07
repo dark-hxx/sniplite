@@ -461,6 +461,7 @@ FUNC on_lbutton_down
         cmp byte ptr [rip + O + OV_STYLE_PICK], 0
         jne .Lld_refresh
         mov byte ptr [rip + O + OV_STYLE_SKIP], 0
+        mov byte ptr [rip + O + OV_EXPAND_SKIP], 0
         cmp dword ptr [rip + O + OV_PHASE], PH_SELECT
         jne .Lld_edit
         cmp byte ptr [rip + O + OV_RULER], 0
@@ -579,6 +580,7 @@ FUNC on_lbutton_down
         jz .Lld_label
         mov dword ptr [rip + O + OV_DRAG], DR_RESIZE
         mov dword ptr [rip + O + OV_EDGES], eax
+        mov byte ptr [rip + O + OV_EXPANDING], 0
         jmp .Lld_drag0
 .Lld_label:                             /* the size label above the selection: its dialog (where there is no
                                            room above, it is drawn inside, and the click is the picture's) */
@@ -626,7 +628,9 @@ FUNC on_lbutton_down
         mov rdx, rbx
         call begin_grab
         jmp .Lld_refresh
-.Lld_new:                               /* 4. the tool, or moving the selection */
+.Lld_new:                               /* 4. the tool, or moving/expanding the selection */
+        mov eax, dword ptr [rip + O + OV_PICK]
+        mov dword ptr [rsp + LD_A], eax /* remember whether an annotation was picked before clearing */
         call pick_clear
         mov eax, dword ptr [rip + O + OV_TOOL]
         cmp eax, T_NUMBER
@@ -637,13 +641,59 @@ FUNC on_lbutton_down
         call begin_draw
         jmp .Lld_refresh
 .Lld_move:
-        SEL_HAS_RBX .Lld_refresh
+        mov rcx, rbx
+        call expand_edges
+        test eax, eax
+        jnz .Lld_expand
         mov dword ptr [rip + O + OV_DRAG], DR_MOVE
 .Lld_drag0:
         movups xmm0, xmmword ptr [rip + O + OV_SEL]
         movups xmmword ptr [rip + O + OV_SEL0], xmm0
         mov qword ptr [rip + O + OV_DRAG0], rbx
         jmp .Lld_refresh
+.Lld_expand:                            /* outside the selection (no tool): expand unless just deselecting */
+        cmp dword ptr [rsp + LD_A], 0
+        jge .Lld_refresh
+        mov edx, dword ptr [rip + O + OV_SHOT + SHOT_VW]
+        dec edx
+        CLAMP0 ecx, ebx, edx, r8d       /* cx kept in [0, vw - 1] */
+        mov rax, rbx
+        shr rax, 32
+        mov edx, dword ptr [rip + O + OV_SHOT + SHOT_VH]
+        dec edx
+        CLAMP0 r9d, eax, edx, r8d       /* cy kept in [0, vh - 1] */
+        mov rbx, r9
+        shl rbx, 32
+        or rbx, rcx
+        mov qword ptr [rip + O + OV_CUR], rbx
+        mov rcx, rbx
+        call expand_edges
+        test eax, eax
+        jz .Lld_refresh
+        mov dword ptr [rip + O + OV_EDGES], eax
+        movups xmm0, xmmword ptr [rip + O + OV_SEL]
+        movups xmmword ptr [rip + O + OV_EXPAND0], xmm0
+        mov r10d, ebx                   /* cx */
+        mov r11, rbx
+        shr r11, 32                     /* cy */
+        test eax, EDGE_L
+        jz 1f
+        mov dword ptr [rip + O + OV_SEL + RC_L], r10d
+1:      test eax, EDGE_R
+        jz 2f
+        lea edx, [r10 + 1]
+        mov dword ptr [rip + O + OV_SEL + RC_R], edx
+2:      test eax, EDGE_T
+        jz 3f
+        mov dword ptr [rip + O + OV_SEL + RC_T], r11d
+3:      test eax, EDGE_B
+        jz 4f
+        lea edx, [r11 + 1]
+        mov dword ptr [rip + O + OV_SEL + RC_B], edx
+4:      mov dword ptr [rip + O + OV_DRAG], DR_RESIZE
+        mov byte ptr [rip + O + OV_EXPANDING], 1
+        call sel_changed
+        jmp .Lld_drag0
 .Lld_number:                            /* the number tool places its disc at once */
         SEL_HAS_RBX .Lld_refresh
         xorps xmm0, xmm0
@@ -675,6 +725,34 @@ FUNC on_lbutton_down
         add rsp, 80
         pop rbx
         jmp refresh
+ENDF
+
+/* void end_expand(void): finish an auto-expand drag, recording one OP_SEL step if O.sel changed */
+#define EE_A 32                         /* Anno (48 bytes): O.expand0 in [0..15], zeros in [16..47] */
+SFUNC end_expand
+        ALLOC 88
+        ENDPROLOG
+        cmp byte ptr [rip + O + OV_EXPANDING], 0
+        je .Lee_ret
+        mov byte ptr [rip + O + OV_EXPANDING], 0
+        mov byte ptr [rip + O + OV_EXPAND_SKIP], 1
+        movdqu xmm0, xmmword ptr [rip + O + OV_SEL]
+        movdqu xmm1, xmmword ptr [rip + O + OV_EXPAND0]
+        pcmpeqb xmm0, xmm1
+        pmovmskb eax, xmm0
+        cmp eax, 0xFFFF
+        je .Lee_ret
+        xorps xmm0, xmm0
+        movups xmmword ptr [rsp + EE_A], xmm1
+        movups xmmword ptr [rsp + EE_A + 16], xmm0
+        movups xmmword ptr [rsp + EE_A + 32], xmm0
+        mov ecx, OP_SEL
+        xor edx, edx
+        lea r8, [rsp + EE_A]
+        call op_push
+.Lee_ret:
+        add rsp, 88
+        ret
 ENDF
 
 /* void on_lbutton_up(POINT p) */
@@ -747,6 +825,7 @@ FUNC on_lbutton_up
         cmp eax, DR_AGRAB
         je .Llu_grab
         mov dword ptr [rip + O + OV_DRAG], DR_NONE
+        call end_expand
         jmp .Llu_refresh
 .Llu_draw:
         call end_draw
@@ -865,7 +944,11 @@ FUNC on_dblclick
         jmp refresh
 .Ldc_none:
         SEL_HAS_RBX .Ldc_down
-        mov rcx, rbx
+        cmp byte ptr [rip + O + OV_EXPAND_SKIP], 0
+        je 1f
+        mov byte ptr [rip + O + OV_EXPAND_SKIP], 0
+        jmp .Ldc_ret
+1:      mov rcx, rbx
         call pick_grab_at
         test eax, eax
         jnz .Ldc_down
@@ -915,8 +998,19 @@ FUNC on_rbutton_up
         je .Lru_drag
         cmp eax, DR_AGRAB
         je .Lru_drag
+        cmp byte ptr [rip + O + OV_EXPANDING], 0
+        jne .Lru_expand
         add rsp, 40
         jmp back_to_select
+.Lru_expand:                            /* cancel the auto-expand drag, restoring the previous selection */
+        mov byte ptr [rip + O + OV_EXPANDING], 0
+        mov byte ptr [rip + O + OV_EXPAND_SKIP], 0
+        mov dword ptr [rip + O + OV_DRAG], DR_NONE
+        movups xmm0, xmmword ptr [rip + O + OV_EXPAND0]
+        movups xmmword ptr [rip + O + OV_SEL], xmm0
+        call sel_changed
+        call release_capture
+        jmp .Lru_refresh
 .Lru_drag:                              /* cancel the drag only */
         call act_drop
         call cancel_grab
@@ -1799,6 +1893,7 @@ HFUNC ov_proc, 16
         jne 1f
         call end_draw
 1:      call end_grab
+        call end_expand
         mov dword ptr [rip + O + OV_DRAG], DR_NONE
         mov word ptr [rip + O + OV_LDOWN], 0    /* O.ldown = O.rubber = false */
         call refresh

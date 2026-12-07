@@ -53,6 +53,7 @@
 #define OP_EDIT                      2
 #define OP_FRONT                     3
 #define OP_BACK                      4
+#define OP_SEL                       5     /* selection rect before auto-expand; RECT in OPR_A[0..15] */
 #define B_UNDO                       20
 #define B_REDO                       21
 #define B_PIN                        22
@@ -268,7 +269,10 @@
 #define OV_STYLE_PICK                2807 /* byte: sampling a drawing color, keeping the capture */
 #define OV_FILL                      2808 /* default for new rectangles/ellipses */
 #define OV_STYLE_SKIP                2812 /* byte: suppress the sampler's second click */
-#define OV_BYTES                     2816
+#define OV_EXPANDING                 2813 /* byte: DR_RESIZE started from outside auto-expand */
+#define OV_EXPAND_SKIP               2814 /* byte: suppress double-click copy right after auto-expand */
+#define OV_EXPAND0                   2816 /* RECT: O.sel before the current auto-expand drag */
+#define OV_BYTES                     2832
 
 /* element sizes */
 #define OV_FONTS_BYTES               16
