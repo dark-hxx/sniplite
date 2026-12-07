@@ -528,6 +528,8 @@ FUNC op_apply
         mov eax, dword ptr [rcx + OPR_KIND]
         mov r8, rcx
         mov ecx, dword ptr [r8 + OPR_IDX]
+        cmp eax, OP_SEL
+        je .Lap_sel
         cmp eax, OP_EDIT
         je .Lap_edit
         cmp eax, OP_DEL
@@ -537,6 +539,12 @@ FUNC op_apply
         lea rdx, [r8 + OPR_A]
         je list_insert
         jmp list_remove
+.Lap_sel:                               /* swap O.sel and o->a[0..15], then sel_changed */
+        movups xmm0, xmmword ptr OV(OV_SEL)
+        movups xmm1, xmmword ptr [r8 + OPR_A]
+        movups xmmword ptr OV(OV_SEL), xmm1
+        movups xmmword ptr [r8 + OPR_A], xmm0
+        jmp sel_changed
 .Lap_edit:                              /* swap ann[idx] and o->a */
         movsxd rcx, ecx
         ANNP rax, rcx

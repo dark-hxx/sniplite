@@ -581,6 +581,8 @@ FUNC ov_cancel
         mov dword ptr OV(OV_RULER_DRAG), 0
         mov byte ptr OV(OV_PICK_SKIP), 0
         mov byte ptr OV(OV_PICK_SMALL), 0
+        mov byte ptr OV(OV_EXPANDING), 0
+        mov byte ptr OV(OV_EXPAND_SKIP), 0
         SNAP_END
         cmp byte ptr [rip + ocr_panel_on], 0
         je .Lca_nopanel
@@ -951,6 +953,8 @@ FUNC ov_begin_ex
         mov dword ptr OV(OV_COLOR_IDX), 0
         mov byte ptr OV(OV_STYLE_PICK), 0
         mov byte ptr OV(OV_STYLE_SKIP), 0
+        mov byte ptr OV(OV_EXPANDING), 0
+        mov byte ptr OV(OV_EXPAND_SKIP), 0
         mov dword ptr OV(OV_FILL), 0
         mov qword ptr OV(OV_HOVER), 0   /* hover, tip */
         mov dword ptr OV(OV_LEVEL), 0
@@ -1545,6 +1549,8 @@ SFUNC take_sel
         mov dword ptr OV(OV_SEL + RC_B), r11d
         mov word ptr OV(OV_LDOWN), 0    /* rubber, ldown */
         mov dword ptr OV(OV_DRAG), DR_NONE
+        mov byte ptr OV(OV_EXPANDING), 0
+        mov byte ptr OV(OV_EXPAND_SKIP), 0
         mov byte ptr [rip + ov_auto_copy], 0
         SNAP_END
         call canvas_free
@@ -1602,6 +1608,8 @@ FUNC back_to_select
         mov dword ptr OV(OV_PHASE), PH_SELECT
         mov dword ptr OV(OV_TOOL), T_NONE
         mov dword ptr OV(OV_DRAG), DR_NONE
+        mov byte ptr OV(OV_EXPANDING), 0
+        mov byte ptr OV(OV_EXPAND_SKIP), 0
         mov qword ptr OV(OV_HOVER), 0   /* hover, tip */
         mov rcx, qword ptr OV(OV_HWND)
         mov edx, TIMER_TIP
@@ -1917,6 +1925,29 @@ FUNC hit_edges
         ret
 ENDF
 
+/* int expand_edges(POINT p): EDGE_* bitmask of the selection edges p lies outside,
+ * 0 when p is inside O.sel. Leaf. */
+FUNC expand_edges
+        ENDPROLOG
+        xor eax, eax
+        cmp ecx, dword ptr OV(OV_SEL + RC_L)
+        jge 1f
+        or eax, EDGE_L
+        jmp 2f
+1:      cmp ecx, dword ptr OV(OV_SEL + RC_R)
+        jl 2f
+        or eax, EDGE_R
+2:      shr rcx, 32
+        cmp ecx, dword ptr OV(OV_SEL + RC_T)
+        jge 3f
+        or eax, EDGE_T
+        ret
+3:      cmp ecx, dword ptr OV(OV_SEL + RC_B)
+        jl 4f
+        or eax, EDGE_B
+4:      ret
+ENDF
+
 /* HCURSOR edge_cursor(int e) */
 FUNC edge_cursor
         ENDPROLOG
@@ -2076,8 +2107,29 @@ HFUNC cursor_for, 48
         call pick_body_has
         test al, al
         jnz .Lcf_move
-        mov rax, qword ptr OV(OV_C_MOVE)
-        jmp .Lcf_in
+        mov rcx, rbx
+        call expand_edges
+        test eax, eax
+        jz .Lcf_move                    /* inside the selection: move it */
+        cmp byte ptr OV(OV_TE_ON), 0    /* typing text or an annotation is picked: click won't expand */
+        jne .Lcf_arrow
+        cmp dword ptr OV(OV_PICK), 0
+        jge .Lcf_arrow
+        /* clickable size label above the selection: arrow, not resize */
+        mov edx, dword ptr OV(OV_VIS + VIS_LABEL + RC_T)
+        cmp edx, dword ptr OV(OV_SEL + RC_T)
+        jge .Lcf_edge
+        cmp ebx, dword ptr OV(OV_VIS + VIS_LABEL + RC_L)
+        jl .Lcf_edge
+        cmp ebx, dword ptr OV(OV_VIS + VIS_LABEL + RC_R)
+        jge .Lcf_edge
+        mov rcx, rbx
+        shr rcx, 32
+        cmp ecx, edx
+        jl .Lcf_edge
+        cmp ecx, dword ptr OV(OV_VIS + VIS_LABEL + RC_B)
+        jl .Lcf_arrow
+        jmp .Lcf_edge
 .Lcf_text:                              /* the text tool: a text not being typed can be dragged */
         mov rcx, rbx
         call anno_at
