@@ -161,10 +161,8 @@ bool ov_style_button(const Surf *s, int id, const RECT *button)
         return true;
     }
     if (id == B_SAMPLE) {
-        float x = (float)r.left, y = (float)r.top, u = (r.right - r.left) / 12.f;
-        d_line(s, x + u, y + 11*u, x + 9*u, y + 3*u, 2*u, color, 255);
-        d_line(s, x + 6*u, y + 2*u, x + 11*u, y + 7*u, 2*u, color, 255);
-        d_disc(s, x + 10*u, y + 2*u, 2*u, color, 255);
+        float bs = (float)(button->right - button->left), isz = bs * 0.6f, off = (bs - isz) * 0.5f;
+        d_icon(s, IC_EYEDROPPER, (float)button->left + off, (float)button->top + off, isz, color);
         return true;
     }
     if (prop_tool() == T_ELLIPSE) {
