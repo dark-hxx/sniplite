@@ -881,17 +881,25 @@ FUNC ove_hit
         test r8d, r8d
         jle .Lh_ret
         mov ecx, dword ptr [rbx + AN_TOOL]
-        cmp ecx, T_LAST
+        cmp ecx, T_HIGHLIGHT
         ja .Lh_ret
+        je .Lh_style
+        cmp ecx, T_RECT
+        jne 1f
+        cmp dword ptr [rbx + AN_RADIUS], 0
+        jne .Lh_style
+1:
         lea eax, [rcx - T_RECT]
         cmp eax, T_ELLIPSE - T_RECT
         ja .Lh_outline
         cmp dword ptr [rbx + AN_FILL], SHAPE_SOLID
         jne .Lh_outline
+.Lh_style:
         mov rcx, rbx
         mov rdx, qword ptr [rsi + CX_PX]
         mov r8d, dword ptr [rsi + CX_S4]
         call ov_style_hit
+        movzx eax, al
         jmp .Lh_ret
 .Lh_outline:
         mov rdi, qword ptr [rbx + AN_PT]        /* p0 */
@@ -1367,7 +1375,12 @@ FUNC pick_grab_at
         ALLOC 136
         ENDPROLOG
         mov rbx, rcx
-        lea rcx, [rsp + 32]
+        call ov_radius_hit
+        test al, al
+        jz 1f
+        mov eax, GRAB_RADIUS
+        jmp .Lpg_ret
+1:      lea rcx, [rsp + 32]
         lea rdx, [rsp + 96]
         call pick_handles
         test eax, eax

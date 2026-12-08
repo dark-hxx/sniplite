@@ -1039,6 +1039,7 @@ X(COLOR_WHITE, "白色", "白色", "White", "白", "흰색", "Blanc", "Weiß", "
 X(COLOR_CUSTOM, "自定义颜色…", "自訂顏色…", "Custom color…", "色を選択…", "사용자 지정 색…", "Couleur personnalisée…", "Eigene Farbe…", "Color personalizado…")
 X(COLOR_SAMPLE, "屏幕取色（Esc 或右键取消）", "螢幕取色（Esc 或右鍵取消）", "Pick screen color (Esc or right click to cancel)", "画面から色を取得（Esc または右クリックで取消）", "화면 색 선택 (Esc 또는 오른쪽 클릭으로 취소)", "Prélever une couleur (Échap ou clic droit pour annuler)", "Bildschirmfarbe wählen (Esc oder Rechtsklick: abbrechen)", "Elegir color de pantalla (Esc o clic derecho para cancelar)")
 X(SHAPE_OUTLINE, "空心", "空心", "Outline", "枠線", "윤곽선", "Contour", "Umriss", "Contorno")
+X(AREA_HIGHLIGHTER, "区域荧光笔", "區域螢光筆", "Area highlighter", "範囲マーカー", "영역 형광펜", "Surligneur de zone", "Flächenmarker", "Resaltador de área")
 X(SHAPE_GRADIENT_OUTLINE, "渐变描边", "漸層外框", "Gradient outline", "グラデーション枠線", "그라데이션 윤곽선", "Contour dégradé", "Farbverlaufskontur", "Contorno degradado")
 X(SHAPE_FILL, "实心填充", "實心填滿", "Solid fill", "塗りつぶし", "단색 채우기", "Remplissage uni", "Vollfüllung", "Relleno sólido")
 X(OV_SAVE_FAILED,

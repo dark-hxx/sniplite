@@ -1960,6 +1960,8 @@ ENDF
 /* HCURSOR edge_cursor(int e) */
 FUNC edge_cursor
         ENDPROLOG
+        cmp ecx, GRAB_RADIUS
+        je .Lec_horizontal
         test ecx, END_A | END_B
         jnz .Lec_move
         mov eax, ecx
@@ -1981,6 +1983,9 @@ FUNC edge_cursor
         mov rax, qword ptr OV(OV_C_NS)
         test ecx, EDGE_L | EDGE_R
         cmovnz rax, qword ptr OV(OV_C_WE)
+        ret
+.Lec_horizontal:
+        mov rax, qword ptr OV(OV_C_WE)
         ret
 .Lec_move:
         mov rax, qword ptr OV(OV_C_MOVE)
@@ -2043,8 +2048,11 @@ FUNC grab_target
         mov dword ptr [rcx + AN_FILL], 0
         jmp 1f
 .Lgt_solid:
+        cmp eax, T_HIGHLIGHT
+        je .Lgt_frame
         MOSAIC_OR_LENS eax
         jne 1f
+.Lgt_frame:
         movups xmm0, xmmword ptr [rcx]          /* solid: held by its frame, like a */
         movups xmm1, xmmword ptr [rcx + 16]     /* rectangle of width 0 */
         movups xmm2, xmmword ptr [rcx + 32]
@@ -2054,6 +2062,7 @@ FUNC grab_target
         movups xmmword ptr [rcx + 32], xmm2
         mov dword ptr [rcx + AN_TOOL], T_RECT
         mov dword ptr [rcx + AN_SIZE], 0
+        mov dword ptr [rcx + AN_FILL], 0
 1:      mov rdx, rbx
         call anno_hit
 .Lgt_pick:                              /* al: p grabs the pick */
@@ -2290,6 +2299,8 @@ FUNC begin_draw
         mov eax, dword ptr OV(OV_TOOL)
         cmp eax, T_SPOT
         jne 0f
+        cmp byte ptr OV(OV_HIGHLIGHT), 0
+        jne 1f
         call spot_top                   /* a dim layer in the canvas: rebuilt below; */
         mov esi, eax                    /* none: the canvas, painted again, must cover */
         test eax, eax                   /* the selection */
@@ -2327,7 +2338,7 @@ FUNC begin_draw
         mov byte ptr OV(OV_HAS_ACT), 1
         mov dword ptr OV(OV_DRAG), DR_DRAW
         inc dword ptr OV(OV_ACT_VER)
-        cmp dword ptr OV(OV_TOOL), T_SPOT
+        cmp dword ptr OV(OV_ACT + AN_TOOL), T_SPOT
         jne 3f
         test esi, esi
         js 4f
@@ -2554,7 +2565,13 @@ FUNC grab_update
         jmp .Lgu_done
 .Lgu_handle:
         mov edx, dword ptr OV(OV_GRAB)
-        test edx, END_A | END_B
+        cmp edx, GRAB_RADIUS
+        jne 9f
+        mov edx, eax
+        mov rcx, rbx
+        call ov_radius_drag
+        jmp .Lgu_done
+9:      test edx, END_A | END_B
         jz .Lgu_box
         /* a line end: k follows the drag, constrained against the other end */
         mov r8d, dword ptr [rbx + AN_NPT]

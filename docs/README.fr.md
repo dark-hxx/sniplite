@@ -79,6 +79,8 @@ Sans outil choisi, tout ce qui est dessiné sur une capture se fait glisser aill
 
 Pour appliquer un **contour dégradé** à un rectangle ou à une ellipse, choisissez ce style dans la barre de propriétés avant de dessiner ou après avoir sélectionné la forme.
 
+Faites glisser l’outil Rectangle pour tracer un rectangle, ou maintenez Maj pour tracer un carré. Sélectionnez la forme pour la redimensionner avec les poignées extérieures. Tirez la poignée ronde située à l’intérieur du coin supérieur droit vers la gauche pour arrondir les angles, ou vers la droite pour retrouver des angles droits. Dans la barre de propriétés du projecteur, choisissez le **Surligneur de zone**, puis une couleur, et faites glisser sur le texte. La zone translucide peut aussi être déplacée, redimensionnée et arrondie.
+
 Pendant la saisie d'un texte, les flèches, Début, Fin et un clic déplacent le curseur ; Maj ou un glisser sélectionne, et la frappe remplace la sélection.
 
 « Capturer et copier » n'a pas de touche tant que vous ne lui en donnez pas une dans l'onglet Raccourcis des préférences : avec elle, la sélection est copiée dès que la souris la relâche, sans barre d'outils. La pipette n'a pas non plus de touche tant que vous ne lui en donnez pas une ; elle est aussi dans le menu de la zone de notification, et `sniplite pick` l'ouvre. Un clic copie la couleur sous le curseur en #RRGGBB, Maj bascule vers R, G, B, et Échap ou un clic droit la ferme.
