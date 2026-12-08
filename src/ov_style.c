@@ -13,6 +13,7 @@ extern uint32_t kColors[9];
 extern const uint32_t *ui_pal;
 extern bool anno_copy(OvAnno *dst, const OvAnno *src);
 extern bool op_push(int kind, int index, OvAnno *old);
+extern void pick_clear(void);
 extern int prop_tool(void);
 extern int anno_at(POINT p);
 extern int tb_hit(POINT p);
@@ -116,6 +117,7 @@ static int size_cat(int tool)
 void ov_style_reset(void)
 {
     mosaic_style = 0;
+    O[OV_HIGHLIGHT] = 0;
     for (int i = 0; i < SZ_COUNT; ++i)
         tool_size[i] = kSizeSpec[i].def;
 }
@@ -264,6 +266,10 @@ void ov_style_begin(OvAnno *a)
 {
     if (is_shape(a)) a->fill = get_int(OV_FILL);
     if (a->tool == T_MOSAIC) a->fill = mosaic_style;
+    if (a->tool == T_SPOT && O[OV_HIGHLIGHT]) {
+        a->tool = T_HIGHLIGHT;
+        a->radius = (int)lroundf(4.f * ov_scale());
+    }
 }
 
 static uint32_t current_color(void)
@@ -288,6 +294,13 @@ static void apply_color(uint32_t color)
 
 bool ov_style_command(int id)
 {
+    if (id == B_SPOT_MODE || id == B_HIGHLIGHT_MODE) {
+        /* Choose the tool for the next drag, leaving existing regions in place. */
+        pick_clear();
+        put_int(OV_TOOL, T_SPOT);
+        O[OV_HIGHLIGHT] = id == B_HIGHLIGHT_MODE;
+        return true;
+    }
     if (id == B_SIZE) {
         ov_style_wheel(-1);
         return true;
@@ -368,6 +381,11 @@ uint64_t ov_style_key(void)
 bool ov_style_active(int id)
 {
     if (id == B_PIXELATE || id == B_BLUR) return (fill_style() == MOSAIC_BLUR) == (id == B_BLUR);
+    if (id == B_SPOT_MODE || id == B_HIGHLIGHT_MODE) {
+        const OvAnno *a = picked();
+        bool highlight = a ? a->tool == T_HIGHLIGHT : O[OV_HIGHLIGHT] != 0;
+        return highlight == (id == B_HIGHLIGHT_MODE);
+    }
     if (id == B_CUSTOM) return current_color() == kColors[8];
     if (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT) return fill_style() == id - B_FILL;
     return id == B_SAMPLE && O[OV_STYLE_PICK];
@@ -378,6 +396,8 @@ const WCHAR *ov_style_tip(int id)
     switch (id) {
     case B_PIXELATE: return T(MOSAIC_PIXELATE);
     case B_BLUR: return T(MOSAIC_GAUSSIAN);
+    case B_SPOT_MODE: return T(TIP_TOOL10);
+    case B_HIGHLIGHT_MODE: return T(AREA_HIGHLIGHTER);
     case B_CUSTOM: return T(COLOR_CUSTOM);
     case B_SAMPLE: return T(COLOR_SAMPLE);
     case B_FILL: return T(SHAPE_OUTLINE);
@@ -436,6 +456,13 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
             for (int i = 5; i > 0; --i)
                 d_disc(s, cx, cy, width * .065f * i, ink, (6 - i) * 25);
         }
+        return true;
+    }
+    if (id == B_SPOT_MODE || id == B_HIGHLIGHT_MODE) {
+        float cell = (float)(button->right - button->left), side = cell * .6f;
+        float pad = (cell - side) * .5f;
+        d_icon(s, id == B_SPOT_MODE ? IC_SPOT : IC_MARKER, button->left + pad,
+               button->top + pad, side, ui_pal[ov_style_active(id) ? P_ICON_ON : P_ICON]);
         return true;
     }
     if (id != B_SAMPLE && id != B_CUSTOM && (id < B_FILL || id > B_FILL + SHAPE_GRADIENT)) return false;
@@ -598,13 +625,150 @@ void ov_style_ellipse(const OvAnno *a, const Surf *s)
     }
 }
 
+static int max_radius(RECT r)
+{
+    return MINI(r.right - r.left, r.bottom - r.top) / 2;
+}
+
+static bool radius_handle(POINT *center, int *dot)
+{
+    const OvAnno *a = picked();
+    if (!a || (a->tool != T_RECT && a->tool != T_HIGHLIGHT) || a->npt < 2)
+        return false;
+    RECT r = rect_corners(a->pt[0], a->pt[a->npt - 1]);
+    int limit = max_radius(r);
+    if (limit < 4) return false;
+    int size = (int)lroundf(4.f * ov_scale());
+    *dot = CLAMPI(size, 1, limit / 3);
+    int pad = MINI(*dot * 3, limit - 1);
+    center->x = r.right - 1 - pad - MINI(a->radius, limit);
+    center->y = r.top + pad;
+    return true;
+}
+
+void ov_radius_draw(const Surf *s)
+{
+    POINT p;
+    int dot;
+    if (!radius_handle(&p, &dot)) return;
+    d_disc(s, p.x + .5f, p.y + .5f, dot, ACCENT, 255);
+    d_disc(s, p.x + .5f, p.y + .5f, MAXI(.5f, dot * .65f), 0xFFFFFF, 255);
+}
+
+bool ov_radius_hit(POINT p)
+{
+    POINT center;
+    int dot;
+    if (!radius_handle(&center, &dot)) return false;
+    int d = dot + 1;
+    int dx = p.x - center.x, dy = p.y - center.y;
+    return dx >= -d && dx <= d && dy >= -d && dy <= d;
+}
+
+void ov_radius_drag(OvAnno *a, int dx)
+{
+    RECT r = rect_corners(a->pt[0], a->pt[a->npt - 1]);
+    int limit = max_radius(r);
+    const OvAnno *orig = (const OvAnno *)(O + OV_ORIG);
+    a->radius = CLAMPI(MINI(orig->radius, limit) - dx, 0, limit);
+}
+
+/* Half-width of one horizontal slice through the rounded box. */
+static float round_extent(float half_w, float edge_y, float radius)
+{
+    if (edge_y < 0.f || half_w <= 0.f) return 0.f;
+    if (edge_y >= radius) return half_w;
+    float arc = edge_y * (2.f * radius - edge_y);
+    return half_w - radius + _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(arc)));
+}
+
+static uint32_t multiply_pixel(uint32_t pixel, uint32_t color)
+{
+    uint32_t r = ((pixel >> 16 & 255) * (color >> 16 & 255) + 127) / 255;
+    uint32_t g = ((pixel >> 8 & 255) * (color >> 8 & 255) + 127) / 255;
+    uint32_t b = ((pixel & 255) * (color & 255) + 127) / 255;
+    return (r << 16) | (g << 8) | b;
+}
+
+void ov_style_region(const OvAnno *a, const Surf *s)
+{
+    RECT r = rect_corners(a->pt[0], a->pt[a->npt - 1]);
+    RECT clip = rect_isect(r, s->clip);
+    if (rect_empty(&clip)) return;
+    int width = r.right - r.left;
+    float half_w = width * .5f, cx = r.left + half_w;
+    int radius = MINI(a->radius, max_radius(r));
+    bool highlight = a->tool == T_HIGHLIGHT;
+    bool outline = !highlight && a->fill != SHAPE_SOLID;
+    /* Mix the ink with white before multiplying, preserving dark lettering. */
+    uint32_t ink = ((a->color & 0xFEFEFEu) >> 1) + 0x808080u;
+    for (int y = clip.top; y < clip.bottom; ++y) {
+        float outer[4], inner[4], wide = 0, solid = half_w, hole = half_w, hole_edge = 0;
+        for (int i = 0; i < 4; ++i) {
+            float sy = y + (i + .5f) * .25f;
+            float edge = MINI(sy - r.top, r.bottom - sy);
+            outer[i] = round_extent(half_w, edge, radius);
+            inner[i] = outline ? round_extent(half_w - a->size, edge - a->size,
+                                               MAXI(0, radius - a->size)) : 0.f;
+            wide = MAXI(wide, outer[i]);
+            solid = MINI(solid, outer[i]);
+            hole = MINI(hole, inner[i]);
+            hole_edge = MAXI(hole_edge, inner[i]);
+        }
+        int end = MINI(clip.right, floor_int(cx + wide) + 1);
+        int skip = floor_int(cx + hole);
+        int ink_end = MINI(end, floor_int(cx + solid));
+        for (int x = MAXI(clip.left, floor_int(cx - wide)); x < end; ++x) {
+            if (x >= cx - hole && x < skip) { x = skip - 1; continue; }
+            uint32_t *dst = surf_at(s, x, y);
+            if (highlight && x >= cx - solid && x < ink_end) {
+                /* The fully covered span only needs the channel multiply. */
+                for (; x < ink_end; ++x, ++dst)
+                    *dst = 0xFF000000u | multiply_pixel(*dst, ink);
+                --x;
+                continue;
+            }
+            uint32_t c = highlight ? multiply_pixel(*dst, ink) :
+                         a->fill == SHAPE_GRADIENT ? gradient_color(x - r.left, width) : a->color;
+            float left = x - cx;
+            if (left >= -solid && left + 1.f <= solid &&
+                (!outline || hole_edge == 0.f || left >= hole_edge || left + 1.f <= -hole_edge)) {
+                *dst = 0xFF000000u | c;
+            } else {
+                float coverage = 0.f;
+                for (int i = 0; i < 4; ++i)
+                    coverage += pixel_overlap(left, outer[i]) - pixel_overlap(left, inner[i]);
+                int alpha = (int)(coverage * 63.75f + .5f);
+                if (alpha) d_fill_alpha(s, (RECT){x, y, x+1, y+1}, c, alpha);
+            }
+        }
+    }
+}
+
+static bool in_round_box(RECT r, int radius, POINT p, int expand)
+{
+    r = rect_inflate(r, expand);
+    if (!rect_has(&r, p.x, p.y)) return false;
+    if (!radius) return true;
+    float rad = CLAMPI(radius + expand, 0, max_radius(r));
+    float x = p.x + .5f, y = p.y + .5f;
+    float dx = MAXI(0.f, MAXI(r.left + rad - x, x - (r.right - rad)));
+    float dy = MAXI(0.f, MAXI(r.top + rad - y, y - (r.bottom - rad)));
+    return dx*dx + dy*dy <= rad*rad;
+}
+
 bool ov_style_hit(const OvAnno *a, POINT p, int margin)
 {
-    if (!is_shape(a) || a->npt < 2) return false;
+    if (a->npt < 2) return false;
     RECT r = rect_corners(a->pt[0], a->pt[a->npt - 1]);
+    if (a->tool == T_RECT || a->tool == T_HIGHLIGHT) {
+        int rad = MINI(a->radius, max_radius(r));
+        if (!in_round_box(r, rad, p, margin)) return false;
+        return a->tool == T_HIGHLIGHT || a->fill == SHAPE_SOLID ||
+               !in_round_box(r, rad, p, -a->size - margin);
+    }
     RECT outer = rect_inflate(r, margin);
     if (!rect_has(&outer, p.x, p.y)) return false;
-    if (a->tool == T_RECT) return true;
     float rx = (r.right - r.left)*.5f + margin, ry = (r.bottom - r.top)*.5f + margin;
     float dx = (p.x + .5f - (r.left + r.right)*.5f) / rx;
     float dy = (p.y + .5f - (r.top + r.bottom)*.5f) / ry;

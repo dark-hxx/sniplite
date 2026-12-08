@@ -68,6 +68,7 @@
 #define PB_ORDER 4                      /* "to the front", "to the back", at the left: an annotation is picked */
 #define PB_MOSAIC 16                    /* pixelate / Gaussian blur */
 #define PB_FILL 8                       /* shape styles for rectangles and ellipses */
+#define PB_SPOT 32                      /* spotlight and area highlighter modes */
 /* Reserve room for both bars, including the 18 property buttons of a picked shape. */
 #define BAR_ITEMS_BYTES (((TB_ITEMS + 18) * ITEM_BYTES + 15) & -16)
 /* present.h parts */
@@ -143,8 +144,8 @@
  * size nor color; the magnifier's sizes are its factors) */
 .Lpb_of: .byte 0, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS
          .byte PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS, PB_SIZES | PB_MOSAIC, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS
-         .byte 0, PB_SIZES | PB_COLORS
-        .if . - .Lpb_of - T_COUNT
+         .byte PB_SPOT, PB_SIZES | PB_COLORS, PB_SPOT | PB_COLORS
+        .if . - .Lpb_of != T_HIGHLIGHT + 1
         .error "one entry per tool"
         .endif
 
@@ -185,7 +186,7 @@ ovp_scale_key:
 .Lcell:         .space 4                /* mag_cell() */
 .Ltw:           .space 4                /* tool bar width */
 .Lth:           .space 4                /* bar height */
-.Lpw:           .space 4 * PB_MOSAIC * 2 /* property bar width by what it holds (PB_*); 0: no bar */
+.Lpw:           .space 4 * PB_SPOT * 2 /* property bar width by what it holds (PB_*); 0: no bar */
 .Lmag_w:        .space 4
 .Lmag_h:        .space 4
 /* measured text widths: valid for one font (handle, scale), measuring DC and language */
@@ -373,13 +374,13 @@ SFUNC scale_tab
         lea eax, [rax + rcx*2]
         add eax, ecx
         add eax, dword ptr [rip + .Ls9]
-6:      test edx, PB_MOSAIC
+6:      test edx, PB_SPOT | PB_MOSAIC
         jz 7f
         lea eax, [rax + rcx*2]
         add eax, dword ptr [rip + .Ls9]
 7:      mov dword ptr [r8 + rdx*4], eax
         inc edx
-        cmp edx, PB_MOSAIC * 2
+        cmp edx, PB_SPOT * 2
         jb 2b
         mov eax, dword ptr Ov(OV_S)
         mov dword ptr [rip + .Lst_key], eax
@@ -918,7 +919,7 @@ ENDF
 SFUNC tip_text
         ENDPROLOG
         lea eax, [rcx - B_CUSTOM]
-        cmp eax, B_BLUR - B_CUSTOM
+        cmp eax, B_HIGHLIGHT_MODE - B_CUSTOM
         jbe .Ltip_style
         lea eax, [rcx - T_RECT]
         cmp eax, T_LAST - T_RECT
@@ -970,7 +971,12 @@ SFUNC pb_runs
         movzx eax, byte ptr [rax + rcx]
         or eax, PB_ORDER
         jmp 2f
-1:      mov edx, dword ptr Ov(OV_FILL)
+1:      cmp ecx, T_SPOT
+        jne 4f
+        cmp byte ptr Ov(OV_HIGHLIGHT), 0
+        je 4f
+        mov ecx, T_HIGHLIGHT
+4:      mov edx, dword ptr Ov(OV_FILL)
         lea rax, [rip + .Lpb_of]
         movzx eax, byte ptr [rax + rcx]
 2:      test eax, PB_FILL
@@ -1095,7 +1101,12 @@ FUNC tb_items
         add rsi, ITEM_BYTES
         TB_ITEM B_SIZE + 2
         add r8d, dword ptr [rip + .Ls9]
-4:      test al, PB_COLORS
+4:      test al, PB_SPOT
+        jz 7f
+        TB_ITEM B_SPOT_MODE
+        TB_ITEM B_HIGHLIGHT_MODE
+        add r8d, dword ptr [rip + .Ls9]
+7:      test al, PB_COLORS
         jz .Lti_fill
         mov edx, B_COLOR
 5:      TB_ITEM edx
@@ -1221,7 +1232,10 @@ HFUNC tb_hit, 16
         sub edx, r9d
         sub edx, dword ptr [rip + .Ls9]
         js 8f
-10:     test r10d, PB_COLORS
+10:     test r10d, PB_SPOT
+        jz 12f
+        HIT_RUN B_SPOT_MODE, 2
+12:     test r10d, PB_COLORS
         jz 11f
         HIT_RUN B_COLOR, 10
 11:     test r10d, PB_MOSAIC
@@ -4111,7 +4125,9 @@ FUNC draw_pick
         mov dword ptr [rsp + 32], eax
         call d_dash_frame
         jmp .Ldp_ret
-2:      xor esi, esi                            /* k */
+2:      mov rcx, rbx
+        call ov_radius_draw
+        xor esi, esi                            /* k */
 3:      cmp esi, edi
         jge .Ldp_ret
         mov eax, dword ptr [rsp + rsi*8 + DP_HP + PT_X]

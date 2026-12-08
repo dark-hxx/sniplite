@@ -7,7 +7,7 @@
 typedef struct {
     int tool;
     uint32_t color;
-    int size;
+    int size, radius;
     POINT *pt;
     int npt, cap;
     WCHAR *text;
@@ -16,6 +16,7 @@ typedef struct {
 } OvAnno;
 
 _Static_assert(sizeof(OvAnno) == AN_BYTES, "annotation layout");
+_Static_assert(offsetof(OvAnno, radius) == AN_RADIUS, "annotation radius");
 _Static_assert(offsetof(OvAnno, pt) == AN_PT, "annotation points");
 _Static_assert(offsetof(OvAnno, fill) == AN_FILL, "annotation fill");
 
@@ -35,4 +36,8 @@ bool ov_style_button(const Surf *s, int id, const RECT *r, const RECT *band);
 const WCHAR *ov_style_tip(int id);
 void ov_style_gradient(const OvAnno *a, const Surf *s);
 void ov_style_ellipse(const OvAnno *a, const Surf *s);
+void ov_style_region(const OvAnno *a, const Surf *s);
+void ov_radius_draw(const Surf *s);
+bool ov_radius_hit(POINT p);
+void ov_radius_drag(OvAnno *a, int dx);
 bool ov_style_hit(const OvAnno *a, POINT p, int margin);

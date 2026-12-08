@@ -1410,7 +1410,7 @@ FUNC anno_bounds
         cmp ecx, T_NUMBER
         je .Lab_number
         lea eax, [rcx - 1]
-        cmp eax, T_LAST - 1
+        cmp eax, T_HIGHLIGHT - 1
         ja .Lab_zero                    /* T_NONE or unknown */
         /* box tools and segments: the corners pt[0], pt[npt - 1] */
         lea r9, [r11 + r10*8 - 8]
@@ -1714,6 +1714,8 @@ FUNC anno_render
         je .Lar_seg
         cmp ecx, T_ARROW
         je .Lar_seg
+        cmp ecx, T_HIGHLIGHT
+        je .Lar_region
         cmp ecx, T_RECT
         je .Lar_rect
         cmp ecx, T_ELLIPSE
@@ -1778,7 +1780,14 @@ FUNC anno_render
         mov r9d, dword ptr [rbx + AN_COLOR]
         call d_frame
         jmp .Lar_ret
+.Lar_region:
+        mov rcx, rbx
+        mov rdx, rsi
+        call ov_style_region
+        jmp .Lar_ret
 .Lar_rect:
+        cmp dword ptr [rbx + AN_RADIUS], 0
+        jne .Lar_region
         cmp dword ptr [rbx + AN_FILL], SHAPE_GRADIENT
         je .Lar_gradient
         CORNERS eax, edx, r8d, r9d, r11, r13, ecx
@@ -2149,6 +2158,9 @@ FUNC anno_same
         jne .Las_no
         mov eax, dword ptr [rcx + AN_NTEXT]
         cmp eax, dword ptr [rdx + AN_NTEXT]
+        jne .Las_no
+        mov eax, dword ptr [rcx + AN_RADIUS]
+        cmp eax, dword ptr [rdx + AN_RADIUS]
         jne .Las_no
         mov eax, dword ptr [rcx + AN_NUM]
         cmp eax, dword ptr [rdx + AN_NUM]

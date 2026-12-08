@@ -82,6 +82,8 @@ Elige Mosaico (Ctrl+7), selecciona **Desenfoque gaussiano** en la barra de propi
 
 Para aplicar un **contorno degradado** a un rectángulo o una elipse, elige el estilo en la barra de propiedades antes de dibujar o con la figura seleccionada.
 
+Arrastra con la herramienta Rectángulo para dibujar un rectángulo o mantén pulsada Mayús para dibujar un cuadrado. Selecciona la figura y usa los tiradores exteriores para cambiar su tamaño. Arrastra hacia la izquierda el tirador redondo situado dentro de la esquina superior derecha para redondear las esquinas, o hacia la derecha para recuperar los ángulos rectos. En la barra de propiedades del foco, elige **Resaltador de área**, selecciona un color y arrastra sobre el texto. También puedes mover, redimensionar y redondear la zona translúcida.
+
 Mientras escribes un texto, las flechas, Inicio, Fin y un clic mueven el cursor; Mayús o arrastrar selecciona, y lo que escribes sustituye a la selección.
 
 «Capturar y copiar» no tiene tecla hasta que le pongas una en la pestaña Atajos de los ajustes: con ella, la selección se copia en cuanto sueltas el ratón, sin pasar por la barra de herramientas. El cuentagotas tampoco tiene tecla hasta que le pongas una allí; también está en el menú de la bandeja, y `sniplite pick` lo abre. Un clic copia el color bajo el cursor como #RRGGBB, Mayús cambia a R, G, B, y Esc o un clic derecho lo cierra.

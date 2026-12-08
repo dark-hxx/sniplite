@@ -35,6 +35,7 @@
 #define EDGE_B                       8
 #define END_A                        16
 #define END_B                        32
+#define GRAB_RADIUS                  256
 #define OP_ADD                       0
 #define OP_DEL                       1
 #define OP_EDIT                      2
@@ -62,6 +63,8 @@
 #define B_CUSTOM                     58 /* custom color swatch and color dialog */
 #define B_SAMPLE                     59 /* pick an annotation color from the screenshot */
 #define B_FILL                       60 /* shape style buttons, indexed by SHAPE_* */
+#define B_SPOT_MODE                  65
+#define B_HIGHLIGHT_MODE             66
 #define SHAPE_SOLID                  1
 #define SHAPE_GRADIENT               2
 #define B_PIXELATE                   63
@@ -111,6 +114,7 @@
 #define AN_TOOL                      0
 #define AN_COLOR                     4
 #define AN_SIZE                      8
+#define AN_RADIUS                    12
 #define AN_PT                        16
 #define AN_NPT                       24
 #define AN_CAP                       28
@@ -266,6 +270,7 @@
 #define OV_STYLE_SKIP                2812 /* byte: suppress the sampler's second click */
 #define OV_EXPANDING                 2813 /* byte: DR_RESIZE started from outside auto-expand */
 #define OV_EXPAND_SKIP               2814 /* byte: suppress double-click copy right after auto-expand */
+#define OV_HIGHLIGHT                 2815 /* new spotlight regions use the highlighter */
 #define OV_EXPAND0                   2816 /* RECT: O.sel before the current auto-expand drag */
 #define OV_BLUR_STACK                2832 /* canvas includes the live layers sampled by a blur */
 #define OV_BLUR_STACK_VER            2836 /* OV_ACT_VER baked into that canvas */

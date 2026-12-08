@@ -82,6 +82,8 @@ Wähle Verpixeln (Ctrl+7) und dann **Gaußscher Weichzeichner** in der Eigenscha
 
 Rechtecke und Ellipsen bieten in der Eigenschaftsleiste eine **Farbverlaufskontur**. Sie lässt sich vor dem Zeichnen oder für eine ausgewählte Form einstellen.
 
+Ziehe mit dem Rechteckwerkzeug ein Rechteck auf. Halte dabei die Umschalttaste gedrückt, um ein Quadrat zu zeichnen. Die äußeren Griffe ändern die Größe der ausgewählten Form. Ziehe den runden Griff innen rechts oben nach links, um die Ecken abzurunden, oder zurück nach rechts für gerade Ecken. Wähle in der Spotlight-Eigenschaftsleiste den **Flächenmarker** und eine Farbe und ziehe über den Text. Die durchscheinende Markierung lässt sich verschieben, skalieren und abrunden.
+
 Beim Schreiben eines Textes bewegen die Pfeiltasten, Pos1, Ende und ein Klick die Schreibmarke; mit Umschalt oder durch Ziehen wird markiert, und das Getippte ersetzt die Markierung.
 
 „Aufnehmen & kopieren“ hat keine Taste, bis Sie in den Einstellungen auf der Seite Tasten eine festlegen: damit wird die Auswahl kopiert, sobald die Maus sie loslässt, ohne Werkzeugleiste dazwischen. Auch der Farbwähler hat keine Taste, bis Sie dort eine festlegen; er steht auch im Tray-Menü, und `sniplite pick` öffnet ihn. Ein Klick kopiert die Farbe unter dem Mauszeiger als #RRGGBB, Umschalt wechselt zu R, G, B, Esc oder ein Rechtsklick schließt ihn.

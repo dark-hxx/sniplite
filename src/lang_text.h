@@ -1041,6 +1041,7 @@ X(COLOR_SAMPLE, "屏幕取色（Esc 或右键取消）", "螢幕取色（Esc 或
 X(MOSAIC_PIXELATE, "方块马赛克", "方塊馬賽克", "Pixelate", "モザイク", "픽셀화", "Pixellisation", "Verpixeln", "Pixelar")
 X(MOSAIC_GAUSSIAN, "高斯模糊（在区域内滚轮调节强度）", "高斯模糊（在區域內滾動滾輪調整強度）", "Gaussian blur (scroll over the area to adjust)", "ガウスぼかし（領域内でホイールを回して調整）", "가우시안 흐림 (영역 위에서 휠로 강도 조절)", "Flou gaussien (régler avec la molette sur la zone)", "Gaußscher Weichzeichner (Stärke im Bereich mit dem Mausrad ändern)", "Desenfoque gaussiano (ajusta con la rueda sobre el área)")
 X(SHAPE_OUTLINE, "空心", "空心", "Outline", "枠線", "윤곽선", "Contour", "Umriss", "Contorno")
+X(AREA_HIGHLIGHTER, "区域荧光笔", "區域螢光筆", "Area highlighter", "範囲マーカー", "영역 형광펜", "Surligneur de zone", "Flächenmarker", "Resaltador de área")
 X(SHAPE_GRADIENT_OUTLINE, "渐变描边", "漸層外框", "Gradient outline", "グラデーション枠線", "그라데이션 윤곽선", "Contour dégradé", "Farbverlaufskontur", "Contorno degradado")
 X(SHAPE_FILL, "实心填充", "實心填滿", "Solid fill", "塗りつぶし", "단색 채우기", "Remplissage uni", "Vollfüllung", "Relleno sólido")
 X(OV_SAVE_FAILED,

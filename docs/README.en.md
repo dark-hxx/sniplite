@@ -82,6 +82,8 @@ Choose Mosaic (Ctrl+7), select **Gaussian blur** in its property bar, and drag a
 
 Rectangle and ellipse have **Outline**, **Solid fill**, and **Gradient outline** buttons at the right of the property bar. Choose a style before drawing, or select a shape to change it; color and fill changes can be undone. The **+ color swatch** opens a custom color dialog. The **eyedropper** beside it picks a color from the captured screen: click a pixel to use it for the selected annotation and the next drawing, or press Esc / right click to cancel without losing the capture.
 
+Drag with Rectangle to draw a rectangle, or hold Shift to draw a square. Select it to resize with the outer handles. Drag the round handle inside the upper-right corner left to round the corners, or right to make them square again. In the Spotlight property bar, choose **Area highlighter**, pick a color and drag over text. You can move, resize and round the translucent highlight.
+
 While typing a text, the arrow keys, Home, End and a click move the caret; Shift or a drag selects, and what you type replaces the selection.
 
 Capture and copy has no key until you set one on the Hotkeys page of Settings: with it, a selection is copied as soon as the mouse lets go of it, with no tool bar in between. The color picker has no key either until you set one there; it is also in the tray menu, and `sniplite pick` opens it. A click copies the color under the cursor as #RRGGBB, Shift switches between that and R, G, B, and Esc or a right click closes it.

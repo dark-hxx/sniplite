@@ -15,3 +15,5 @@
 #define T_LENS                       11
 #define T_LAST                       T_LENS /* the tools are T_RECT .. T_LAST */
 #define T_COUNT                      12
+/* Annotation-only ID for the area highlighter in the spotlight property bar. */
+#define T_HIGHLIGHT                  T_COUNT
