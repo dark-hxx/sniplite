@@ -27,6 +27,7 @@
 - **Rápido**: pulsa F1 y la captura está ahí, antes que en el 99 % de las herramientas de captura
 - **Ligero**: unos 500 KB, sin nada más que instalar; el núcleo de captura y dibujo está escrito en ensamblador
 - **Fijar**: fija una captura por encima de todas las ventanas para tenerla a la vista mientras trabajas
+- **Flechas curvas** para rodear código o texto. Selecciona una flecha y arrastra sus dos puntos de control interiores para darle forma de curva de Bézier cúbica. Haz doble clic en la curva para enderezarla. La barra de propiedades permite elegir un trazo continuo o discontinuo.
 - **Completo**: capturas, imágenes fijadas, flechas, texto, mosaico, foco, lupa: no falta nada
 - **Medir**: una regla de pantalla mide la distancia, el tamaño y el ángulo entre dos puntos; Mayús ajusta a 0°/45°/90°, Alt mide desde el centro e Intro copia la lectura; la regla de borde mantiene marcas en el borde superior e izquierdo, con una cruz fina que sigue el ratón, un cuadro de coordenadas y una lupa de píxeles al detenerse
 - **Reconocimiento de texto**: lee el texto de una captura, tablas incluidas; un módulo opcional que funciona por completo en tu equipo

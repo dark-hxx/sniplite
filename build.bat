@@ -22,7 +22,7 @@ gcc %CF% -Wl,--subsystem,windows -o build\sniplite.exe src\start.S src\main.c sr
  src\ov_paint.S src\ov_show.S src\ov_input.S src\present.S src\shot.S src\draw.S src\pin.c src\image.S ^
  src\config.c src\ripple.c src\ruler.c src\ruler_win.c src\settings.c src\update.c src\http.c src\uninstall.c src\util.c src\ipc.c src\lang.c src\crt.c ^
  src\translate.c src\translate_config.c src\translate_ui.c src\translate_picture.c src\translate_offline.c src\module_archive.c src\json.c ^
- src\ocr.c src\ocr_ui.c src\ocr_table.c src\ocr_get.c src\scroll.c src\snap.c src\rec.c src\rec_av.c src\ov_style.c src\icons.c build\sniplite.res ^
+ src\ocr.c src\ocr_ui.c src\ocr_table.c src\ocr_get.c src\scroll.c src\snap.c src\rec.c src\rec_av.c src\ov_style.c src\ov_arrow.c src\icons.c build\sniplite.res ^
  %LDFLAGS% -lkernel32 -luser32 -lgdi32 -ldwmapi -limm32 -luuid -lgcc || exit /b 1
 gcc %CF% -DCONSOLE -Wl,--subsystem,console -o build\sniplite.com src\start.S src\cli.c src\update.c src\http.c src\util.c ^
  src\ipc.c src\lang.c src\crt.c src\translate_cli.c src\translate.c src\translate_config.c src\translate_offline.c src\module_archive.c src\json.c build\cli.res %LDFLAGS% -lkernel32 -luser32 -lgdi32 -lgcc || exit /b 1

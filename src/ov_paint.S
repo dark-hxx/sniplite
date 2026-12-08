@@ -66,7 +66,7 @@
 #define PB_SIZES 1
 #define PB_COLORS 2
 #define PB_ORDER 4                      /* "to the front", "to the back", at the left: an annotation is picked */
-#define PB_FILL 8                       /* outline and solid fill, for rectangles and ellipses */
+#define PB_STYLE 8                       /* two style buttons for shapes and arrows */
 /* present.h parts */
 #define PR_TOP 0
 #define PR_LABEL 1
@@ -138,7 +138,7 @@
 .Lpanel_pass: .byte PASS_LABEL, PASS_MAG, PASS_BAR, PASS_BAR, PASS_TIP
 /* by tool: the runs of its property bar (a mosaic has no color, a spotlight neither
  * size nor color; the magnifier's sizes are its factors) */
-.Lpb_of: .byte 0, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS
+.Lpb_of: .byte 0, PB_SIZES | PB_COLORS | PB_STYLE, PB_SIZES | PB_COLORS | PB_STYLE, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS | PB_STYLE
          .byte PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS, PB_SIZES, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS
          .byte 0, PB_SIZES | PB_COLORS
         .if . - .Lpb_of - T_COUNT
@@ -182,7 +182,7 @@ ovp_scale_key:
 .Lcell:         .space 4                /* mag_cell() */
 .Ltw:           .space 4                /* tool bar width */
 .Lth:           .space 4                /* bar height */
-.Lpw:           .space 4 * PB_FILL * 2 /* property bar width by what it holds (PB_*); 0: no bar */
+.Lpw:           .space 4 * PB_STYLE * 2 /* property bar width by what it holds (PB_*); 0: no bar */
 .Lmag_w:        .space 4
 .Lmag_h:        .space 4
 /* measured text widths: valid for one font (handle, scale), measuring DC and language */
@@ -365,13 +365,13 @@ SFUNC scale_tab
         jz 5f
         lea eax, [rax + rcx*2]
         add eax, dword ptr [rip + .Ls9]
-5:      test edx, PB_FILL
+5:      test edx, PB_STYLE
         jz 6f
         lea eax, [rax + rcx*2]
         add eax, dword ptr [rip + .Ls9]
 6:      mov dword ptr [r8 + rdx*4], eax
         inc edx
-        cmp edx, PB_FILL * 2
+        cmp edx, PB_STYLE * 2
         jb 2b
         mov eax, dword ptr Ov(OV_S)
         mov dword ptr [rip + .Lst_key], eax
@@ -910,7 +910,7 @@ ENDF
 SFUNC tip_text
         ENDPROLOG
         lea eax, [rcx - B_CUSTOM]
-        cmp eax, B_FILL + 1 - B_CUSTOM
+        cmp eax, B_STYLE + 1 - B_CUSTOM
         jbe .Ltip_style
         lea eax, [rcx - T_RECT]
         cmp eax, T_LAST - T_RECT
@@ -1088,11 +1088,11 @@ FUNC tb_items
         cmp edx, B_COLOR + 10
         jb 5b
 .Lti_fill:
-        test al, PB_FILL
+        test al, PB_STYLE
         jz .Lti_count
         add r8d, dword ptr [rip + .Ls9]
-        TB_ITEM B_FILL
-        TB_ITEM B_FILL + 1
+        TB_ITEM B_STYLE
+        TB_ITEM B_STYLE + 1
 .Lti_count:
         mov rax, rsi                            /* (end - it) / ITEM_BYTES */
         sub rax, qword ptr [rsp + 32]
@@ -1200,9 +1200,9 @@ HFUNC tb_hit, 16
 10:     test r10d, PB_COLORS
         jz 11f
         HIT_RUN B_COLOR, 10
-11:     test r10d, PB_FILL
+11:     test r10d, PB_STYLE
         jz 8f
-        HIT_RUN B_FILL, 2
+        HIT_RUN B_STYLE, 2
 8:      mov eax, -1                             /* the bars' background */
         jmp 9f
 7:      xor eax, eax
@@ -4099,7 +4099,10 @@ FUNC draw_pick
         mov rcx, rbx
         lea rdx, [rsp + DP_BOX]
         mov r8d, 0xFFFFFF
-        call d_fill
+        test dword ptr [rsp + rsi*4 + DP_CODE], CTRL_A | CTRL_B
+        jz 5f
+        mov r8d, ACCENT                 /* solid handles bend the arrow */
+5:      call d_fill
         mov eax, dword ptr [rsp + rsi*8 + DP_HP + PT_X]
         sub eax, r13d
         mov ecx, dword ptr [rsp + rsi*8 + DP_HP + PT_Y]

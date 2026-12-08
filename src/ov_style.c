@@ -33,6 +33,7 @@ static const SizeSpec kSizeSpec[SZ_COUNT] = {
 };
 
 static int tool_size[SZ_COUNT] = {4, 16, 10, 24, 13, 3};
+static int arrow_dashed;
 static unsigned color_revision;
 static COLORREF custom_colors[16];
 
@@ -67,6 +68,7 @@ static int size_cat(int tool)
 
 void ov_style_reset(void)
 {
+    arrow_dashed = 0;
     for (int i = 0; i < SZ_COUNT; ++i)
         tool_size[i] = kSizeSpec[i].def;
 }
@@ -164,14 +166,16 @@ bool ov_style_disabled(int id)
 
 static bool is_shape(const OvAnno *a) { return a && (a->tool == T_RECT || a->tool == T_ELLIPSE); }
 
-static int fill_style(void)
+static int button_style(void)
 {
     const OvAnno *a = picked();
+    if (prop_tool() == T_ARROW) return a ? a->dashed : arrow_dashed;
     return is_shape(a) ? a->fill : get_int(OV_FILL);
 }
 
 void ov_style_begin(OvAnno *a)
 {
+    if (a->tool == T_ARROW) a->dashed = arrow_dashed;
     if (is_shape(a)) a->fill = get_int(OV_FILL);
 }
 
@@ -230,20 +234,33 @@ bool ov_style_command(int id)
         put_int(OV_TIP, 0);
         return true;
     }
-    if (id == B_FILL || id == B_FILL + 1) {
-        if (prop_tool() != T_RECT && prop_tool() != T_ELLIPSE) return true;
-        int fill = id - B_FILL;
+    if (id == B_STYLE || id == B_STYLE + 1) {
+        int tool = prop_tool();
+        if (tool != T_ARROW && tool != T_RECT && tool != T_ELLIPSE) return true;
+        int style = id - B_STYLE;
         OvAnno *a = picked();
-        if (is_shape(a) && a->fill != fill) {
+        if (a && a->style != style) {
             OvAnno old = {0};
             if (!anno_copy(&old, a) || !op_push(OP_EDIT, get_int(OV_PICK), &old)) return true;
-            a->fill = fill;
+            a->style = style;
             put_int(OV_ACT_VER, get_int(OV_ACT_VER) + 1);
         }
-        put_int(OV_FILL, fill);
+        if (tool == T_ARROW) arrow_dashed = style;
+        else put_int(OV_FILL, style);
         return true;
     }
     return false;
+}
+
+/* on_dblclick has selected the four-point arrow under the mouse. */
+void ov_arrow_straighten(void)
+{
+    OvAnno *a = picked();
+    OvAnno old = {0};
+    if (!anno_copy(&old, a) || !op_push(OP_EDIT, get_int(OV_PICK), &old)) return;
+    a->pt[1] = a->pt[3];
+    a->npt = 2;
+    put_int(OV_ACT_VER, get_int(OV_ACT_VER) + 1);
 }
 
 void ov_style_sample(POINT p)
@@ -266,14 +283,14 @@ uint64_t ov_style_key(void)
     uint32_t ch = (color_revision * 2654435761u) ^ current_color();
     uint32_t color_tag = (ch ^ (ch >> 16)) & 0xFFFFu;
     uint32_t sz = (uint32_t)ov_style_prop_size() & 0x7Fu;
-    return ((uint64_t)(fill_style() != 0) << 39) | ((uint64_t)(O[OV_STYLE_PICK] != 0) << 40) |
+    return ((uint64_t)(button_style() != 0) << 39) | ((uint64_t)(O[OV_STYLE_PICK] != 0) << 40) |
            ((uint64_t)color_tag << 41) | ((uint64_t)sz << 57);
 }
 
 bool ov_style_active(int id)
 {
     if (id == B_CUSTOM) return current_color() == kColors[8];
-    if (id == B_FILL || id == B_FILL + 1) return fill_style() == id - B_FILL;
+    if (id == B_STYLE || id == B_STYLE + 1) return button_style() == id - B_STYLE;
     return id == B_SAMPLE && O[OV_STYLE_PICK];
 }
 
@@ -282,8 +299,8 @@ const WCHAR *ov_style_tip(int id)
     switch (id) {
     case B_CUSTOM: return T(COLOR_CUSTOM);
     case B_SAMPLE: return T(COLOR_SAMPLE);
-    case B_FILL: return T(SHAPE_OUTLINE);
-    case B_FILL + 1: return T(SHAPE_FILL);
+    case B_STYLE: return prop_tool() == T_ARROW ? T(ARROW_SOLID) : T(SHAPE_OUTLINE);
+    case B_STYLE + 1: return prop_tool() == T_ARROW ? T(ARROW_DASHED) : T(SHAPE_FILL);
     default: return L"";
     }
 }
@@ -326,7 +343,7 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
         GdiFlush();
         return true;
     }
-    if (id != B_SAMPLE && id != B_CUSTOM && id != B_FILL && id != B_FILL + 1) return false;
+    if (id != B_SAMPLE && id != B_CUSTOM && id != B_STYLE && id != B_STYLE + 1) return false;
     RECT r = *button;
     int pad = MAXI(3, (r.right - r.left) / 4);
     r = rect_inflate(r, -pad);
@@ -346,8 +363,16 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
         d_icon(s, IC_EYEDROPPER, (float)button->left + off, (float)button->top + off, isz, color);
         return true;
     }
-    if (prop_tool() == T_ELLIPSE) {
-        if (id == B_FILL + 1) {
+    if (prop_tool() == T_ARROW) {
+        float y = (r.top + r.bottom) * .5f, span = r.right - r.left;
+        float w = 2.f * ov_scale();
+        if (id == B_STYLE) d_line(s, r.left, y, r.right, y, w, color, 255);
+        else {
+            d_line(s, r.left, y, r.left + span * .32f, y, w, color, 255);
+            d_line(s, r.right - span * .32f, y, r.right, y, w, color, 255);
+        }
+    } else if (prop_tool() == T_ELLIPSE) {
+        if (id == B_STYLE + 1) {
             POINT pt[2] = {{r.left, r.top}, {r.right - 1, r.bottom - 1}};
             OvAnno a = {.tool = T_ELLIPSE, .color = color, .pt = pt, .npt = 2, .fill = 1};
             ov_style_ellipse(&a, s);
@@ -355,7 +380,7 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
             d_ellipse(s, (r.left + r.right)*.5f, (r.top + r.bottom)*.5f,
                       (r.right - r.left)*.5f - 1, (r.bottom - r.top)*.5f - 1, 2, color, 255);
         }
-    } else if (id == B_FILL + 1) {
+    } else if (id == B_STYLE + 1) {
         d_fill(s, r, color);
     } else {
         d_frame(s, r, 2, color);

@@ -35,6 +35,8 @@
 #define EDGE_B                       8
 #define END_A                        16
 #define END_B                        32
+#define CTRL_A                       64
+#define CTRL_B                       128
 #define OP_ADD                       0
 #define OP_DEL                       1
 #define OP_EDIT                      2
@@ -61,7 +63,7 @@
 #define B_COLOR                      50
 #define B_CUSTOM                     58 /* custom color swatch and color dialog */
 #define B_SAMPLE                     59 /* pick an annotation color from the screenshot */
-#define B_FILL                       60 /* outline, solid fill */
+#define B_STYLE                      60 /* outline/fill for shapes, solid/dashed for arrows */
 #define ACT_COPY                     0
 #define ACT_SAVE                     1
 #define ACT_PIN                      2
@@ -113,6 +115,7 @@
 #define AN_NTEXT                     40
 #define AN_NUM                       44
 #define AN_FILL                      44 /* rectangle/ellipse only; shares the number tool's field */
+#define AN_DASHED                    44 /* arrow only */
 #define AN_BYTES                     48
 
 /* Op */
