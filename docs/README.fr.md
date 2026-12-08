@@ -169,6 +169,8 @@ Traduisez le presse-papiers ou une zone depuis la barre système, avec trois rac
 
 ## Préférences
 
+Dans **Préférences → Capture → Barre d’annotation**, sélectionnez un outil comme le rectangle ou l’ellipse pour le déplacer vers le haut ou le bas, ou le désactiver. Les changements prennent effet à la prochaine capture. Déplacer un outil conserve son raccourci. Désactiver l’outil désactive aussi son raccourci.
+
 Les préférences proposent dix pages dans une barre latérale : Général, Capture, Épingles, Enregistrement, Pipette, OCR, Traduire, Raccourcis, Mise à jour et À propos. La fenêtre suit le thème clair, sombre ou système. La page Enregistrement règle MP4/GIF, la fréquence d’images, le son, le compte à rebours, le curseur et les clics. Le menu de notification affiche les épingles uniquement lorsqu’il y en a, et permet de suspendre, reprendre ou arrêter un enregistrement. La règle, les graduations et le réticule sont regroupés dans le sous-menu de la règle. Mise à jour et À propos se trouvent dans les préférences. `sniplite settings record` ouvre directement la page Enregistrement ; `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `translate`, `update` et `about` sont aussi acceptés.
 
 ## Le compiler soi-même

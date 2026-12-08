@@ -169,6 +169,8 @@ Traduce el portapapeles o una región desde la bandeja, con tres atajos opcional
 
 ## Ajustes
 
+En **Ajustes → Captura → Barra de anotaciones**, selecciona una herramienta, como el rectángulo o la elipse, y súbela, bájala o desactívala. Los cambios se aplican en la siguiente captura. Al mover una herramienta se conserva su atajo y al desactivarla se desactiva también su atajo.
+
 Los ajustes tienen diez páginas en una barra lateral: General, Captura, Imágenes fijadas, Grabación, Cuentagotas, OCR, Traducir, Atajos, Actualización y Acerca de. La ventana admite temas claro, oscuro y del sistema. Grabación permite configurar MP4/GIF, fotogramas por segundo, audio, cuenta atrás, cursor y resaltado de clics. El menú de la bandeja muestra el submenú de imágenes fijadas solo cuando existen, y permite pausar, reanudar o detener una grabación. La regla, las escalas de los bordes y la retícula están en el submenú de la regla; Actualización y Acerca de están en los ajustes. `sniplite settings record` abre Grabación directamente; también admite `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `translate`, `update` y `about`.
 
 ## Compilarlo tú mismo

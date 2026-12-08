@@ -175,6 +175,8 @@ Translate clipboard text or a screen region from the tray, with three optional s
 
 ## Settings
 
+Under **Settings → Capture → Annotation toolbar**, select a tool such as Rectangle or Ellipse and move it up or down, or turn it off. Changes apply on the next capture. Moving a tool preserves its shortcut, and turning it off disables its shortcut as well.
+
 Settings now has a sidebar with ten pages: General, Capture, Pins, Recording, Color picker, OCR, Translate, Hotkeys, Update and About. Light, dark and system themes apply to the window. Recording settings include MP4/GIF, frame rate, audio, countdown, cursor and click highlights. The tray menu shows a Pins submenu only when pins exist, and pause/resume/stop actions during recording. Ruler, edge ruler and crosshair controls share the ruler submenu; Update and About are in Settings. Use `sniplite settings record` to open Recording directly; `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `translate`, `update` and `about` also work.
 
 ## Build it yourself

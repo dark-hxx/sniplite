@@ -169,6 +169,8 @@ Zwischenablage oder Bildschirmbereich über das Tray übersetzen; drei optionale
 
 ## Einstellungen
 
+Unter **Einstellungen → Aufnahme → Anmerkungsleiste** können Sie ein Werkzeug wie Rechteck oder Ellipse auswählen und nach oben oder unten verschieben oder ausschalten. Die Änderung gilt ab der nächsten Aufnahme. Beim Verschieben bleibt das Tastenkürzel erhalten, beim Ausschalten wird es deaktiviert.
+
 Die Einstellungen haben zehn Seiten in einer Seitenleiste: Allgemein, Aufnahme, Pins, Videoaufnahme, Farbpipette, OCR, Übersetzen, Tastenkürzel, Update und Über. Das Fenster unterstützt ein helles, dunkles oder systemgesteuertes Design. Die Aufnahmeseite bietet MP4/GIF, Bildrate, Audio, Countdown, Mauszeiger und Klickmarkierungen. Das Tray-Menü zeigt das Pin-Untermenü nur bei vorhandenen Pins und bietet während der Aufnahme Pause, Fortsetzen und Beenden. Lineal, Randlineal und Fadenkreuz liegen im Lineal-Untermenü; Update und Über in den Einstellungen. `sniplite settings record` öffnet die Aufnahmeseite direkt; auch `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `translate`, `update` und `about` werden unterstützt.
 
 ## Selbst bauen
