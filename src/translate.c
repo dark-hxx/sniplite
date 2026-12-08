@@ -30,6 +30,7 @@ int tr_clipboard(Str *text)
 const WCHAR *tr_error(int code)
 {
     switch (code) {
+    case TR_PARAGRAPH: return T(TR_PARA_ERROR);
     case TR_LAYOUT: return T(TR_PIC_LAYOUT);
     case TR_OFFLINE_MISSING: return T(TR_OFFLINE_MISSING);
     case TR_OFFLINE_LANGUAGE: return T(TR_OFFLINE_LANGUAGE);

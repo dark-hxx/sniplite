@@ -8,7 +8,7 @@ try {
     $sources = @('src/start.S', 'tools/check_tray.c', 'tools/check_rec_controls.c',
         'src/ov_base.S', 'src/ov_edit.S', 'src/ov_paint.S', 'src/ov_show.S', 'src/ov_input.S',
         'src/present.S', 'src/shot.S', 'src/draw.S', 'src/pin.c', 'src/image.S', 'src/config.c',
-        'src/ripple.c', 'src/ruler.c', 'src/ruler_win.c', 'src/settings.c', 'src/update.c', 'src/http.c', 'src/translate.c', 'src/translate_config.c', 'src/translate_ui.c', 'src/translate_picture.c', 'src/translate_offline.c', 'src/module_archive.c', 'src/json.c',
+        'src/ripple.c', 'src/ruler.c', 'src/ruler_win.c', 'src/settings.c', 'src/update.c', 'src/http.c', 'src/translate.c', 'src/translate_config.c', 'src/translate_ui.c', 'src/translate_picture.c', 'src/line2para.c', 'src/translate_offline.c', 'src/module_archive.c', 'src/json.c',
         'src/uninstall.c', 'src/util.c', 'src/ipc.c', 'src/lang.c', 'src/crt.c', 'src/ocr.c',
         'src/ocr_ui.c', 'src/privacy.c', 'src/ocr_table.c', 'src/ocr_get.c', 'src/scroll.c', 'src/snap.c',
         'src/rec_av.c', 'src/ov_style.c', 'src/icons.c')

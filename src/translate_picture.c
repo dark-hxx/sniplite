@@ -1,5 +1,6 @@
 /* Image translation: OCR boxes re-typeset in the target language, and the card that shows it beside the selection. */
 #include "translate_picture.h"
+#include "line2para.h"
 #include "translate_offline.h"
 #include "image.h"
 #include "pin.h"
@@ -82,12 +83,30 @@ static bool render(HDC dc, const Img *source, RECT box, const WCHAR *text, int l
     DrawTextW(dc, text, -1, &box, DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL);
     SelectObject(dc, old); DeleteObject(font); return true;
 }
+static bool cjk(WCHAR c)
+{
+    return (c >= 0x3000 && c <= 0x30ff) || (c >= 0x3400 && c <= 0x9fff) ||
+           (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff01 && c <= 0xff60);
+}
+
+static WCHAR paragraph_separator(const Str *text, const WCHAR *next, int len)
+{
+    if (!text->n || !len) return 0;
+    WCHAR last = text->p[text->n - 1], first = next[0];
+    /* Preserve explicit bullets inside a predicted list. Ordinary OCR line breaks
+     * are soft wraps: avoid splitting words/phrases for the translation service. */
+    if (first == 0x2022 || ((first == '-' || first == '*') && len > 1 && next[1] == ' '))
+        return '\n';
+    if (last <= ' ' || first <= ' ' || last == '-' || (cjk(last) && cjk(first))) return 0;
+    return ' ';
+}
+
 void tr_picture_run(TrPicture *p, const TrService *service, const WCHAR *source, const WCHAR *target,
                     HANDLE cancel, TrResult *result, Img *image)
 {
     double began = now_ms(); result->code = TR_EMPTY;
     if (!p->layout.n) return;
-    if (p->layout.n > 256) { result->code = TR_LIMIT; return; }
+    if (p->layout.n > PARA_MAX_LINES) { result->code = TR_LIMIT; return; }
     BITMAPINFO info = {0}; info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = p->original.w; info.bmiHeader.biHeight = -p->original.h;
     info.bmiHeader.biPlanes = 1; info.bmiHeader.biBitCount = 32;
@@ -97,29 +116,33 @@ void tr_picture_run(TrPicture *p, const TrService *service, const WCHAR *source,
     HGDIOBJ old = SelectObject(dc, bitmap);
     memcpy(pixels, p->original.px, (size_t)p->original.w * p->original.h * 4);
     typedef struct { Str text; RECT box; int height; } Paragraph;
-    Paragraph *paragraphs = mem_alloc(256 * sizeof *paragraphs);
-    TrResult *translated = mem_alloc(256 * sizeof *translated);
-    const WCHAR **texts = mem_alloc(256 * sizeof *texts);
+    Paragraph *paragraphs = mem_alloc(p->layout.n * sizeof *paragraphs);
+    TrResult *translated = mem_alloc(p->layout.n * sizeof *translated);
+    const WCHAR **texts = mem_alloc(p->layout.n * sizeof *texts);
     int count = 0;
     bool fits = true; result->code = TR_OK;
     if (!paragraphs || !translated || !texts) result->code = TR_NETWORK;
-    for (int i = 0; result->code == TR_OK && i < p->layout.n;) {
-        OcrLine *line = &p->layout.line[i++]; RECT box = line->rc;
-        int height = box.bottom - box.top;
-        Str *text = &paragraphs[count].text;
-        str_addn(text, p->layout.chars.p + line->text, line->len);
-        /* Only adjacent, left-aligned lines in the same column become a paragraph. */
-        while (i < p->layout.n) {
-            OcrLine *next = &p->layout.line[i]; RECT r = next->rc;
-            int overlap = MINI(box.right, r.right) - MAXI(box.left, r.left);
-            if (r.top < box.bottom || r.top - box.bottom > height * 3 / 4 ||
-                (r.left - box.left > height || box.left - r.left > height) || overlap * 10 < MINI(box.right - box.left, r.right - r.left) * 7 ||
-                r.bottom - r.top > height * 3 / 2 || r.bottom - r.top < height / 2) break;
-            str_add(text, L"\n"); str_addn(text, p->layout.chars.p + next->text, next->len);
-            box = rect_union(box, r); i++;
+    int ids[PARA_MAX_LINES];
+    if (result->code == TR_OK && !para_group(&p->original, &p->layout, service->type != TR_OFFLINE, cancel, ids))
+        result->code = TR_PARAGRAPH;
+    for (int i = 0; result->code == TR_OK && i < p->layout.n; i++) {
+        OcrLine *line = &p->layout.line[i];
+        Paragraph *para = &paragraphs[ids[i]];
+        const WCHAR *chars = p->layout.chars.p + line->text;
+        int before = para->text.n;
+        WCHAR join = 0;
+        if (!para->height) {
+            para->height = line->rc.bottom - line->rc.top;
+            para->box = line->rc;
+            count++;
+        } else {
+            para->box = rect_union(para->box, line->rc);
+            join = paragraph_separator(&para->text, chars, line->len);
+            if (join) str_addn(&para->text, &join, 1);
         }
-        paragraphs[count].box = box; paragraphs[count].height = height;
-        texts[count] = text->p ? text->p : L""; count++;
+        str_addn(&para->text, chars, line->len);
+        if (para->text.n - before != line->len + (join != 0)) result->code = TR_NETWORK;
+        texts[ids[i]] = para->text.p;
     }
     if (result->code == TR_OK && service->type == TR_OFFLINE)
         tr_offline_batch(texts, count, source, target, 120, cancel, translated);

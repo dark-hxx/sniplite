@@ -23,7 +23,7 @@ sniplite 面向 Windows 10/11 x64，使用 C11 和 x86-64 汇编，直接调用 
 | 图片与贴图 | `image.S` / `image.h`：图片编解码、剪贴板、保存对话框；`pin.c`：贴图窗口 |
 | 扩展工具 | `scroll.c`：滚动拼接长截图；`ruler.c` / `ruler_win.c`：测量、边缘刻度尺和十字线 |
 | OCR | `ocr.c`：本地推理；`ocr_ui.c`：交互；`ocr_table.c`：表格输出；`privacy.c`：微信、QQ 聊天头像、群昵称和敏感文本区域识别。隐私截图由 OCR 辅助进程返回当前选区的矩形，覆盖层将其加入马赛克标注与撤销历史；`ocr_get.c`：模块下载、校验和解包；`ort.h`：所需 ONNX Runtime C 接口声明 |
-| 翻译 | `translate.c` / `translate.h`：在线请求与适配器；`translate_config.c`：服务配置、DPAPI 凭据；`translate_ui.c`：辅助进程内的文本对照窗口及服务管理；`translate_cli.c`：控制台翻译、UTF-8 输入及图片 OCR 辅助进程；`translate_picture.c`：OCR 快照、译图排版与预览；`translate_offline.c`：可选原生引擎的下载、校验和子进程推理 |
+| 翻译 | `translate.c` / `translate.h`：在线请求与适配器；`translate_config.c`：服务配置、DPAPI 凭据；`translate_ui.c`：辅助进程内的文本对照窗口及服务管理；`translate_cli.c`：控制台翻译、UTF-8 输入及图片 OCR 辅助进程；`translate_picture.c`：OCR 快照、译图排版与预览；`line2para.c` / `line2para_style.inc`：原图与 OCR 行框的本地段落分组；`translate_offline.c`：可选原生引擎的下载、校验和子进程推理 |
 | 模块校验 | `module_archive.c` / `module_archive.h`：OCR 与离线翻译共用的 SHA-256、受限 DEFLATE 解码；离线版本清单在 `translate_engine.inc`、`translate_models.inc` |
 | 网络与 JSON | `http.c` / `http.h`：按需加载 WinHTTP，供更新、下载和翻译使用；翻译请求异步取消、限制响应体并禁止自动重定向；`json.c` / `json.h`：受限 JSON 解析、JSON Pointer 和模板字符串替换 |
 | 录屏 | `rec.c`：区域准备、倒计时及控制界面；`rec_av.c`：DXGI/GDI 捕获、MP4/GIF 编码、可选 WASAPI 音频及光标/点击效果 |
@@ -114,7 +114,7 @@ git diff --check
 
 ## 打包、发布与上游同步
 
-- `build.bat` 为唯一现有完整构建入口；`pack.bat` 在构建完成后生成 `build/dist/` 发布包。默认打包需预备 `build/ocr/` 中的模块文件；`pack.bat /published-ocr` 复用 `build/sniplite_ocr.zip` 与 `build/sniplite_ocr_runtime.zip`，仍检查发布大小。
+- `build.bat` 为唯一现有完整构建入口；`pack.bat` 在构建完成后生成 `build/dist/` 发布包。默认打包需预备 `build/ocr/` 中的模块文件；`pack.bat /published-ocr` 复用 `build/sniplite_ocr.zip` 与 `build/sniplite_ocr_runtime.zip`，仍检查发布大小。带 OCR 的便携版额外携带经 SHA-256 校验的 line2para 权重，放在原版 OCR ZIP 之前；其它构建按需获取，离线译图只读本地或包内权重。
 - OCR 包变更须同步检查 `ocr_get.c` 的模块 tag、大小、文件白名单与哈希及相关许可证，不能仅更换下载地址或跳过校验。
 - 发布版本同步更新 `src/common.h` 的 `SNIPLITE_VERSION` 和 `res/sniplite.rc`、`res/setup.rc` 的数字及字符串版本；tag 使用 `vMAJOR.MINOR.PATCH`。安装包固定名称被更新器依赖，不随意修改。
 - `.github/workflows/release.yml` 在版本 tag 推送时校验、构建、打包并发布。普通开发不要自动升级版本、创建/推送 tag 或触发发布；仅在用户要求发布时执行。

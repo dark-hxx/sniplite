@@ -51,6 +51,13 @@ static struct {
     WCHAR err[200];
 } G;
 
+const Ort *ocr_paragraph_runtime(OrtEnv **env, OrtMemoryInfo **memory)
+{
+    *env = G.env;
+    *memory = G.mem;
+    return G.env && G.mem ? &G.o : NULL;
+}
+
 const WCHAR *ocr_error(void) { return G.err; }
 
 #ifdef OCR_PROFILE /* tests/ocr: where the detector's time goes */
