@@ -78,6 +78,8 @@ Un clic en la etiqueta de tamaño sobre una selección abre la misma ventana: po
 
 Sin ninguna herramienta elegida, todo lo dibujado sobre una captura se puede arrastrar a otro sitio; con la herramienta Texto, un clic en un texto lo edita y arrastrarlo lo mueve.
 
+Elige Mosaico (Ctrl+7), selecciona **Desenfoque gaussiano** en la barra de propiedades y arrastra para trazar un rectángulo. Sitúa el puntero sobre una zona desenfocada y gira la rueda hacia arriba para aumentar la intensidad o hacia abajo para reducirla. Ctrl+Z deshace el ajuste.
+
 Para aplicar un **contorno degradado** a un rectángulo o una elipse, elige el estilo en la barra de propiedades antes de dibujar o con la figura seleccionada.
 
 Mientras escribes un texto, las flechas, Inicio, Fin y un clic mueven el cursor; Mayús o arrastrar selecciona, y lo que escribes sustituye a la selección.

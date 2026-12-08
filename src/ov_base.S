@@ -1764,7 +1764,11 @@ FUNC anno_render
         mov r9d, dword ptr [rbx + AN_SIZE]
         cmp dword ptr [rbx + AN_TOOL], T_LENS
         je 5f
-        call d_mosaic
+        cmp dword ptr [rbx + AN_FILL], MOSAIC_BLUR
+        jne 6f
+        call d_gaussian_blur
+        jmp .Lar_ret
+6:      call d_mosaic
         jmp .Lar_ret
 5:      call d_lens                     /* leaves the RECT as it is: */
         call border_t                   /* the frame goes inside it */
@@ -2234,6 +2238,7 @@ ENDF
 /* void canvas_free(void) */
 FUNC canvas_free
         ENDPROLOG
+        mov dword ptr o(OV_BLUR_STACK), 0
         mov byte ptr o(OV_CANVAS_OK), 0
         lea rcx, o(OV_CANVAS)
         jmp img_destroy
@@ -2295,6 +2300,7 @@ FUNC canvas_build
         ALLOC 128
         ENDPROLOG
         mov ebx, ecx
+        mov dword ptr o(OV_BLUR_STACK), 0
         mov byte ptr o(OV_CANVAS_OK), 0
         lea rcx, o(OV_CANVAS)
         call img_destroy
@@ -2389,14 +2395,25 @@ FUNC canvas_build
         mov byte ptr o(OV_CANVAS_OK), 1
         lea rcx, [rsp + CB_CS]
         call canvas_surf
-        mov edi, dword ptr o(OV_PICK)   /* draw in those below the pick */
+        call ov_blur_stack_needed
+        movzx eax, al
+        mov dword ptr o(OV_BLUR_STACK), eax
+        test eax, eax
+        jz 4f
+        mov eax, dword ptr o(OV_ACT_VER)
+        mov dword ptr o(OV_BLUR_STACK_VER), eax
+        jmp 5f
+4:      mov edi, dword ptr o(OV_PICK)   /* normally draw only those below the pick */
         test edi, edi
         jns 3f
-        mov edi, dword ptr o(OV_NANN)
+5:      mov edi, dword ptr o(OV_NANN)
 3:      xor esi, esi
 .Lcb_render:
         cmp esi, edi
         jge .Lcb_true
+        lea eax, [rsi + 1]
+        cmp eax, dword ptr o(OV_TE_EDIT1)
+        je .Lcb_next
         movsxd rax, esi
         lea rax, [rax + rax*2]
         shl rax, 4
@@ -2406,6 +2423,7 @@ FUNC canvas_build
         mov r8, qword ptr o(OV_CANVAS + IMG_DC)
         mov r9, rdx
         call anno_render
+.Lcb_next:
         inc esi
         jmp .Lcb_render
 .Lcb_true:
@@ -2450,8 +2468,7 @@ FUNC canvas_cover_sel
         jmp canvas_build
 ENDF
 
-/* void canvas_cover_pick(void): a picked magnifier reads its middle from the canvas,
- * which must cover all of it */
+/* A blur kernel and a magnifier sample beyond the visible part of the pick. */
 FUNC canvas_cover_pick
         ALLOC 56                        /* [32] RECT */
         ENDPROLOG
@@ -2461,8 +2478,12 @@ FUNC canvas_cover_pick
         imul rdx, rax, AN_BYTES
         add rdx, qword ptr o(OV_ANN)
         cmp dword ptr [rdx + AN_TOOL], T_LENS
+        je 1f
+        cmp dword ptr [rdx + AN_TOOL], T_MOSAIC
         jne .Lck_ret
-        lea rcx, [rsp + 32]
+        cmp dword ptr [rdx + AN_FILL], MOSAIC_BLUR
+        jne .Lck_ret
+1:      lea rcx, [rsp + 32]
         call anno_bounds
         mov eax, dword ptr [rsp + 32 + RC_L]
         mov edx, dword ptr [rsp + 32 + RC_T]

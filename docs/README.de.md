@@ -78,6 +78,8 @@ Ein Klick auf die Größenangabe über einer Auswahl öffnet dasselbe Fenster: P
 
 Ohne gewähltes Werkzeug lässt sich alles, was auf eine Aufnahme gezeichnet ist, an eine andere Stelle ziehen; mit dem Textwerkzeug bearbeitet ein Klick einen Text, Ziehen verschiebt ihn.
 
+Wähle Verpixeln (Ctrl+7) und dann **Gaußscher Weichzeichner** in der Eigenschaftsleiste. Ziehe ein Rechteck auf. Drehe das Mausrad über einem weichgezeichneten Bereich nach oben, um den Effekt zu verstärken, oder nach unten, um ihn abzuschwächen. Ctrl+Z macht die Änderung rückgängig.
+
 Rechtecke und Ellipsen bieten in der Eigenschaftsleiste eine **Farbverlaufskontur**. Sie lässt sich vor dem Zeichnen oder für eine ausgewählte Form einstellen.
 
 Beim Schreiben eines Textes bewegen die Pfeiltasten, Pos1, Ende und ein Klick die Schreibmarke; mit Umschalt oder durch Ziehen wird markiert, und das Getippte ersetzt die Markierung.
