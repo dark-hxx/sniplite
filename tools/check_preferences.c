@@ -1,10 +1,11 @@
 /* Exercise the real preferences controls against an isolated INI. The daemon lookup
- * is disconnected so checks and --preview never touch a running user's instance. */
+ * only returns the test receiver, so checks and --preview never touch a user's instance. */
 #define ipc_find preferences_test_daemon
 #define ipc_find_dialog preferences_test_dialog
 #include "../src/settings.c"
 
-HWND preferences_test_daemon(void) { return NULL; }
+static HWND test_daemon;
+HWND preferences_test_daemon(void) { return test_daemon; }
 HWND preferences_test_dialog(const WCHAR *mark) { return NULL; }
 HRESULT com_create(const CLSID *cls, const IID *iid, void **out) { *out = NULL; return E_NOTIMPL; }
 /* Translation settings can create a test window, but this check never writes the clipboard. */
@@ -51,6 +52,76 @@ static void click(int page, int id)
 {
     select_page(page);
     SendDlgItemMessageW(S.page[page], id, BM_CLICK, 0, 0);
+}
+
+/* Hold the receiver outside its message loop until the actual switch has returned.
+ * The timeout lets a regressed synchronous call finish and report the failure. */
+static HANDLE daemon_ready, allow_reload;
+static bool daemon_open_capture;
+static LRESULT CALLBACK test_daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+{
+    if (m == WM_APP_PREFERENCES && wp == IDC_OPEN_CAPTURE) {
+        Config cfg;
+        daemon_open_capture = lp && config_load(&cfg) && cfg.open_capture;
+        return 1; /* first key registered */
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+
+static DWORD WINAPI slow_daemon(void *unused)
+{
+    WNDCLASSW wc = {0};
+    wc.lpfnWndProc = test_daemon_proc;
+    wc.hInstance = S.inst;
+    wc.lpszClassName = L"sniplite.test.preferences";
+    RegisterClassW(&wc);
+    test_daemon = CreateWindowW(wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, S.inst, NULL);
+    SetEvent(daemon_ready);
+    if (!test_daemon)
+        return 1;
+    WaitForSingleObject(allow_reload, 5000);
+    MSG m;
+    while (GetMessageW(&m, NULL, 0, 0) > 0)
+        DispatchMessageW(&m);
+    DestroyWindow(test_daemon);
+    return 0;
+}
+
+static void check_switch_latency(void)
+{
+    daemon_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
+    allow_reload = CreateEventW(NULL, TRUE, FALSE, NULL);
+    HANDLE thread = CreateThread(NULL, 0, slow_daemon, NULL, 0, NULL);
+    if (thread && WaitForSingleObject(daemon_ready, 5000) == WAIT_OBJECT_0 && test_daemon) {
+        S.state[HK_CAPTURE] = 2;
+        double start = now_ms();
+        click(PG_GENERAL, IDC_OPEN_CAPTURE);
+        double elapsed = now_ms() - start;
+        SetEvent(allow_reload);
+        check(elapsed < 1000, "Switch waited for the busy daemon");
+        double deadline = now_ms() + 5000;
+        while (S.state[HK_CAPTURE] != 1 && now_ms() < deadline) {
+            MsgWaitForMultipleObjects(0, NULL, FALSE, 50, QS_ALLINPUT);
+            pump();
+        }
+        check(S.state[HK_CAPTURE] == 1, "Hotkey state did not reach preferences after reload");
+        char timing[80];
+        int length = wsprintfA(timing, "Busy-daemon switch click: %d ms\r\n", (int)elapsed);
+        DWORD written;
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), timing, length, &written, NULL);
+    } else {
+        check(false, "Could not create the isolated daemon");
+    }
+    if (thread) {
+        SetEvent(allow_reload);
+        PostThreadMessageW(GetThreadId(thread), WM_QUIT, 0, 0);
+        WaitForSingleObject(thread, INFINITE);
+        CloseHandle(thread);
+    }
+    check(daemon_open_capture, "Daemon did not read the saved switch");
+    test_daemon = NULL;
+    CloseHandle(daemon_ready);
+    CloseHandle(allow_reload);
 }
 
 static void check_layout(int page, int width)
@@ -174,6 +245,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
         }
         return 0;
     }
+    WCHAR ini[MAX_PATH], stale[MAX_PATH];
+    config_path(ini, COUNTOF(ini));
+    lstrcpyW(stale, ini);
+    wsprintfW(wcsrchr(stale, L'\\') + 1, L"%08lX.tmp", GetCurrentProcessId() ^ 1u);
+    HANDLE leftover = CreateFileW(stale, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    check(leftover != INVALID_HANDLE_VALUE, "Could not reserve a stale temporary filename");
+    check(config_save(&S.cfg), "A stale temporary filename blocked saving");
+    if (leftover != INVALID_HANDLE_VALUE) {
+        CloseHandle(leftover);
+        check(DeleteFileW(stale), "Save displaced the stale temporary file");
+    }
     for (int variant = 0; variant < 2; variant++) {
     S.portable = variant == 0;
     for (int language = 0; language < LG_COUNT; language++) {
@@ -210,6 +292,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
     config_save(&S.cfg);
     HWND window = lang_dialog_create(inst, IDD_SETTINGS, NULL, main_proc);
     KillTimer(window, PREF_PREPARE_TIMER);
+    check_switch_latency();
     choose(PG_RECORD, PREF_REC_FORMAT, REC_FMT_GIF);
     check(!IsWindowEnabled(GetDlgItem(S.page[PG_RECORD], PREF_AUDIO)), "GIF must disable audio selection");
     choose(PG_RECORD, PREF_FPS, 3);
@@ -256,8 +339,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
     check(S.scroll[SB_VERT] > 0, "Scroll to bottom did not move the page");
     select_page(PG_GENERAL);
     check(S.scroll[SB_VERT] == 0, "Navigation did not reset scroll position");
-    WCHAR ini[MAX_PATH];
-    config_path(ini, COUNTOF(ini));
     HANDLE locked = CreateFileW(ini, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     check(locked != INVALID_HANDLE_VALUE, "Could not lock the test INI for save-failure checks");
     choose(PG_GENERAL, IDC_THEME, THEME_LIGHT);
@@ -268,6 +349,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
     pump();
     check(lang_choice() == LG_ZH_CN && !S.reopen, "Failed language save changed the active language");
     if (locked != INVALID_HANDLE_VALUE) CloseHandle(locked);
+    DWORD attributes = GetFileAttributesW(ini);
+    check(SetFileAttributesW(ini, attributes | FILE_ATTRIBUTE_READONLY), "Could not make the test INI read-only");
+    bool previous = S.cfg.open_capture;
+    click(PG_GENERAL, IDC_OPEN_CAPTURE);
+    pump();
+    check((IsDlgButtonChecked(S.page[PG_GENERAL], IDC_OPEN_CAPTURE) == BST_CHECKED) == previous &&
+          S.cfg.open_capture == previous && S.saved.open_capture == previous && config_load(&disk) && disk.open_capture == previous,
+          "Clicking a read-only switch did not roll back the control and preserve the INI");
+    check(SetFileAttributesW(ini, attributes), "Could not restore test INI attributes");
     DestroyWindow(window);
     pump();
     char result[96]; DWORD n;

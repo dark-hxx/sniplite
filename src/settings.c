@@ -2,9 +2,9 @@
  * adapted to the fork configuration and recording engine; changes apply immediately.
  *
  * Every change is written to sniplite.ini and the background process is told to
- * reload it (`_reload`), which also reports whether each hotkey could be
- * registered (shown by an exclamation mark on an unavailable shortcut). While a hotkey field is
- * recording, the background process releases its hotkeys (`_hotkeys off`) so the
+ * apply it. Switch clicks send their saved value without waiting for the daemon.
+ * Its reply reports whether each hotkey could be registered. While a hotkey field is
+ * recording, the background process releases its hotkeys so the
  * keys reach the field. Runs as its own process; nothing here loads into the
  * background process. */
 #include <math.h>
@@ -91,29 +91,32 @@ static void populate_page(int i);
 
 /* ---- talking to the background process ------------------------------------ */
 
-static void daemon_cmd(const WCHAR *a, const WCHAR *b)
+/* Sent on the preferences thread when the daemon finishes. Each hotkey uses two bits. */
+static void CALLBACK hotkeys_updated(HWND daemon, UINT message, ULONG_PTR data, LRESULT states)
 {
-    HWND d = ipc_find();
-    if (!d)
-        return;
-    WCHAR *argv[2] = {(WCHAR *)a, (WCHAR *)b};
-    Str r = {0};
-    if (ipc_call(d, b ? 2 : 1, argv, &r) == 0 && r.p) {
-        const WCHAR *p = r.p;
-        for (int id = 1; id < HK_COUNT && *p; id++) { /* "1 1 0": per-hotkey state */
-            while (*p == L' ')
-                p++;
-            if (*p >= L'0' && *p <= L'2')
-                S.state[id] = *p++ - L'0';
-        }
+    for (int id = 1; id < HK_COUNT; id++, states >>= 2) {
+        S.state[id] = (int)(states & 3);
         if (S.page[PG_HOTKEYS])
-            for (int id = 1; id < HK_COUNT; id++)
-                InvalidateRect(GetDlgItem(S.page[PG_HOTKEYS], IDC_HK_FIELD1 + id - 1), NULL, FALSE);
+            InvalidateRect(GetDlgItem(S.page[PG_HOTKEYS], IDC_HK_FIELD1 + id - 1), NULL, FALSE);
     }
-    str_free(&r);
 }
 
-static bool apply(void)
+static void notify_daemon(UINT action, bool on)
+{
+    HWND daemon = ipc_find();
+    if (!daemon)
+        return;
+    if (action == SETTINGS_RELEASE_KEYS || action == SETTINGS_RELOAD) {
+        DWORD_PTR state;
+        if (SendMessageTimeoutW(daemon, WM_APP_PREFERENCES, action, 0, SMTO_ABORTIFHUNG, 60000, &state) &&
+            action == SETTINGS_RELOAD)
+            hotkeys_updated(daemon, WM_APP_PREFERENCES, 0, (LRESULT)state);
+    } else {
+        SendMessageCallbackW(daemon, WM_APP_PREFERENCES, action, on, hotkeys_updated, 0);
+    }
+}
+
+static bool save_settings(void)
 {
     Config f;
     config_load(&f); /* the save dialog's folder is the background process's to change: keep what the file has */
@@ -136,7 +139,13 @@ static bool apply(void)
         PostMessageW(S.dlg, WM_APP_SAVE_FAILED, 0, 0);
     } else
         S.saved = S.cfg;
-    daemon_cmd(L"_reload", NULL);
+    return saved;
+}
+
+static bool apply(void)
+{
+    bool saved = save_settings();
+    notify_daemon(SETTINGS_RELOAD, false); /* also reclaim hotkeys if an edit failed */
     return saved;
 }
 
@@ -1119,7 +1128,7 @@ static void ocr_done(int result)
                     : result == OCR_GET_WRITE ? T(O_WRITE_FAILED) : L"");
     ocr_show();
     if (result == OCR_GET_OK)
-        daemon_cmd(L"_reload", NULL); /* its toolbar gets the text buttons */
+        notify_daemon(SETTINGS_RELOAD, false); /* its toolbar gets the text buttons */
 }
 
 static void ensure_ini(WCHAR *path)
@@ -1146,6 +1155,26 @@ static void set_language(int lang)
     S.at.y = rc.top;
     S.reopen = true;
     EndDialog(S.dlg, 0);
+}
+
+bool settings_set_switch(Config *cfg, int id, bool on)
+{
+    switch (id) {
+    case IDC_TRAY: cfg->tray = on; break;
+    case IDC_OPEN_CAPTURE: cfg->open_capture = on; break;
+    case IDC_PIN_TOP: cfg->pin_top = on; break;
+    case IDC_PIN_TEXT: cfg->pin_text = on; break;
+    case IDC_U_AUTO: cfg->auto_update = on; break;
+    case IDC_EXIT_ASK: cfg->exit_ask = on; break;
+    case IDC_HK_FULLSCREEN: cfg->block_fullscreen = on; break;
+    case IDC_ALSO_SAVE: cfg->also_save = on; break;
+    case IDC_APP_NAME: cfg->app_name = on; break;
+    case PREF_COUNTDOWN: cfg->rec_countdown = on ? 3 : 0; break;
+    case PREF_CURSOR: cfg->rec_cursor = on; break;
+    case PREF_CLICK_FX: cfg->rec_click_fx = on; break;
+    default: return false;
+    }
+    return true;
 }
 
 static void page_command(HWND page, int id, int code, HWND ctl)
@@ -1196,7 +1225,7 @@ static void page_command(HWND page, int id, int code, HWND ctl)
     if (id >= IDC_HK_FIELD1 && id < IDC_HK_FIELD1 + HK_COUNT - 1) {
         int hk = id - IDC_HK_FIELD1 + 1;
         if (code == HKN_BEGIN) {
-            daemon_cmd(L"_hotkeys", L"off"); /* let our own hotkeys reach the field */
+            notify_daemon(SETTINGS_RELEASE_KEYS, false); /* let our own hotkeys reach the field */
         } else if (code == HKN_DONE) {
             HkField *f = (HkField *)GetWindowLongPtrW(ctl, GWLP_USERDATA);
             S.cfg.mod[hk] = f->mod;
@@ -1214,6 +1243,16 @@ static void page_command(HWND page, int id, int code, HWND ctl)
     }
     if (code != BN_CLICKED)
         return;
+    if (ctl && ((DWORD)GetWindowLongPtrW(ctl, GWL_STYLE) & BS_TYPEMASK) == BS_AUTOCHECKBOX) {
+        bool on = IsDlgButtonChecked(page, id) == BST_CHECKED;
+        if (settings_set_switch(&S.cfg, id, on)) {
+            if (id == IDC_APP_NAME)
+                EnableWindow(GetDlgItem(page, IDC_APP_TITLE), on);
+            if (save_settings())
+                notify_daemon(id, on);
+            return;
+        }
+    }
     switch (id) {
     case PREF_TRANSLATE:
         translate_manage(S.dlg);
@@ -1225,16 +1264,6 @@ static void page_command(HWND page, int id, int code, HWND ctl)
         break;
     case PREF_TO_BUILTIN:
         show_help(S.dlg);
-        break;
-    case PREF_COUNTDOWN:
-        S.cfg.rec_countdown = IsDlgButtonChecked(page, id) == BST_CHECKED ? 3 : 0;
-        apply();
-        break;
-    case PREF_CURSOR:
-    case PREF_CLICK_FX:
-        if (id == PREF_CURSOR) S.cfg.rec_cursor = IsDlgButtonChecked(page, id) == BST_CHECKED;
-        else S.cfg.rec_click_fx = IsDlgButtonChecked(page, id) == BST_CHECKED;
-        apply();
         break;
     case PREF_PICK_FMT:
     case PREF_PICK_FMT + 60:
@@ -1281,22 +1310,6 @@ static void page_command(HWND page, int id, int code, HWND ctl)
         }
         break;
     }
-    case IDC_PIN_TOP:
-        S.cfg.pin_top = IsDlgButtonChecked(page, IDC_PIN_TOP) == BST_CHECKED;
-        apply();
-        break;
-    case IDC_PIN_TEXT:
-        S.cfg.pin_text = IsDlgButtonChecked(page, IDC_PIN_TEXT) == BST_CHECKED;
-        apply();
-        break;
-    case IDC_OPEN_CAPTURE:
-        S.cfg.open_capture = IsDlgButtonChecked(page, IDC_OPEN_CAPTURE) == BST_CHECKED;
-        apply();
-        break;
-    case IDC_TRAY:
-        S.cfg.tray = IsDlgButtonChecked(page, IDC_TRAY) == BST_CHECKED;
-        apply();
-        break;
     case IDC_DXGI:
     case IDC_GDI:
         S.cfg.gdi = id == IDC_GDI;
@@ -1334,19 +1347,7 @@ static void page_command(HWND page, int id, int code, HWND ctl)
     case IDC_O_REMOVE:
         SetDlgItemTextW(page, IDC_O_STATUS, ocr_remove() ? L"" : T(O_WRITE_FAILED));
         ocr_show();
-        daemon_cmd(L"_reload", NULL); /* its toolbar no longer has the text buttons */
-        break;
-    case IDC_U_AUTO:
-        S.cfg.auto_update = IsDlgButtonChecked(page, IDC_U_AUTO) == BST_CHECKED;
-        apply();
-        break;
-    case IDC_EXIT_ASK:
-        S.cfg.exit_ask = IsDlgButtonChecked(page, IDC_EXIT_ASK) == BST_CHECKED;
-        apply();
-        break;
-    case IDC_HK_FULLSCREEN:
-        S.cfg.block_fullscreen = IsDlgButtonChecked(page, IDC_HK_FULLSCREEN) == BST_CHECKED;
-        apply();
+        notify_daemon(SETTINGS_RELOAD, false); /* its toolbar no longer has the text buttons */
         break;
     case IDC_SAVE_PICK:
         if (pick_path(S.dlg, S.cfg.save_dir, COUNTOF(S.cfg.save_dir), false)) {
@@ -1360,15 +1361,6 @@ static void page_command(HWND page, int id, int code, HWND ctl)
             show_rec_dir();
             apply();
         }
-        break;
-    case IDC_ALSO_SAVE:
-        S.cfg.also_save = IsDlgButtonChecked(page, IDC_ALSO_SAVE) == BST_CHECKED;
-        apply();
-        break;
-    case IDC_APP_NAME:
-        S.cfg.app_name = IsDlgButtonChecked(page, IDC_APP_NAME) == BST_CHECKED;
-        EnableWindow(GetDlgItem(page, IDC_APP_TITLE), S.cfg.app_name); /* it keeps its choice */
-        apply();
         break;
     case IDC_HELPBTN:
     case IDC_BUILTIN:
@@ -2377,7 +2369,7 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         reveal_control(GetFocus());
         return TRUE;
     case WM_APP + 30:
-        daemon_cmd(L"_hkstate", NULL);
+        notify_daemon(SETTINGS_QUERY_KEYS, false);
         return TRUE;
     case WM_APP_UPD_CHECKED:
         upd_checked((int)wp);

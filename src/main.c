@@ -532,6 +532,19 @@ static void theme_apply(void)
     ui_pal = theme_is_dark(D.cfg.theme) ? kPalDark : kPalLight;
 }
 
+static void update_schedule(const Config *c)
+{
+    /* the result is shown as a tray balloon: without the icon there is no point checking,
+     * nor in a portable copy, which the installer does not update */
+    bool check = c->auto_update && c->tray && update_installed_copy();
+    if (check && !D.update_timer) {
+        D.update_timer = SetTimer(D.hwnd, TIMER_UPDATE, UPDATE_FIRST_MS, NULL) != 0;
+    } else if (!check && D.update_timer) {
+        KillTimer(D.hwnd, TIMER_UPDATE);
+        D.update_timer = false;
+    }
+}
+
 /* Apply settings. force_keys re-registers every hotkey (after the preferences window). */
 static void apply_config(const Config *in, bool force_keys)
 {
@@ -559,15 +572,7 @@ static void apply_config(const Config *in, bool force_keys)
         tray_add();
     else
         tray_remove();
-    /* the result is shown as a tray balloon: without the icon there is no point checking,
-     * nor in a portable copy, which the installer does not update */
-    bool check = c->auto_update && c->tray && update_installed_copy();
-    if (check && !D.update_timer) {
-        D.update_timer = SetTimer(D.hwnd, TIMER_UPDATE, UPDATE_FIRST_MS, NULL) != 0;
-    } else if (!check && D.update_timer) {
-        KillTimer(D.hwnd, TIMER_UPDATE);
-        D.update_timer = false;
-    }
+    update_schedule(c);
     D.cfg = *c;
     tray_refresh_tip();
     theme_apply();
@@ -701,6 +706,19 @@ static void reload(void)
     config_load(&c);
     ocr_refresh(); /* the module may have been installed or removed there: its buttons and hotkeys follow */
     apply_config(&c, true);
+}
+
+static void release_hotkeys(void)
+{
+    for (int id = 1; id < HK_COUNT; id++)
+        UnregisterHotKey(D.hwnd, id);
+}
+
+static int hotkey_state(int id)
+{
+    if (!D.hk[id].vk || ((id == HK_OCR || id == HK_OCRCOPY || id == HK_TRANSLATE_CAPTURE) && !ocr_there))
+        return 2;
+    return D.hk[id].ok ? 1 : 0;
 }
 
 static void settings_done(void)
@@ -995,16 +1013,14 @@ static int cmd_run(int argc, WCHAR **argv, const WCHAR *cwd, Str *out)
         return EXIT_OK;
     }
     if (arg_eq(c, L"_hotkeys")) { /* a hotkey field is recording: let the keys through */
-        for (int id = 1; id < HK_COUNT; id++)
-            UnregisterHotKey(D.hwnd, id);
+        release_hotkeys();
         return EXIT_OK;
     }
     if (arg_eq(c, L"_reload") || arg_eq(c, L"_hkstate")) {
         if (arg_eq(c, L"_reload"))
             reload();
         for (int id = 1; id < HK_COUNT; id++) /* 1 registered or stepping aside, 0 failed, 2 none */
-            str_addf(out, L"%d ", !D.hk[id].vk || ((id == HK_OCR || id == HK_OCRCOPY || id == HK_TRANSLATE_CAPTURE) && !ocr_there) ? 2
-                                   : D.hk[id].ok ? 1 : 0);
+            str_addf(out, L"%d ", hotkey_state(id));
         return EXIT_OK;
     }
     if (arg_eq(c, L"_update")) { /* from `--update-check` */
@@ -2271,6 +2287,37 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         if (lp && !lstrcmpW((const WCHAR *)lp, L"ImmersiveColorSet"))
             theme_apply();
         return 0;
+    case WM_APP_PREFERENCES: {
+        if (wp == SETTINGS_RELEASE_KEYS) {
+            release_hotkeys();
+            return 0;
+        }
+        if (wp == SETTINGS_RELOAD) {
+            reload();
+        } else if (wp != SETTINGS_QUERY_KEYS) {
+            int id = (int)wp;
+            bool on = lp != 0;
+            if (D.once && (id == IDC_TRAY || id == IDC_HK_FULLSCREEN))
+                on = false;
+            if (!settings_set_switch(&D.cfg, id, on))
+                return 0;
+            if (id == IDC_PIN_TOP)
+                pin_top_all(on);
+            if (id == IDC_TRAY) {
+                if (on) tray_add();
+                else tray_remove();
+            }
+            if (id == IDC_TRAY || id == IDC_U_AUTO)
+                update_schedule(&D.cfg);
+            if (id == IDC_HK_FULLSCREEN)
+                watch_apply();
+        }
+        _Static_assert(2 * (HK_COUNT - 1) < sizeof(LRESULT) * 8, "hotkey states fit in the reply");
+        LRESULT states = 0;
+        for (int id = HK_COUNT - 1; id >= 1; id--)
+            states = (states << 2) | hotkey_state(id);
+        return states;
+    }
     case WM_APP_SETTINGS_DONE:
         settings_done();
         return 0;
@@ -2423,8 +2470,10 @@ static int daemon_main(HINSTANCE inst, int argc, WCHAR **argv, bool from_cli, in
         return EXIT_FAIL;
     /* Commands from programs with fewer rights only when this one runs as administrator, so that the user's
      * own programs, sniplite.com among them, still reach it. Else Windows keeps those programs out. */
-    if (elevated())
+    if (elevated()) {
         ChangeWindowMessageFilterEx(D.hwnd, WM_COPYDATA, MSGFLT_ALLOW, NULL);
+        ChangeWindowMessageFilterEx(D.hwnd, WM_APP_PREFERENCES, MSGFLT_ALLOW, NULL);
+    }
     D.wm_taskbar = RegisterWindowMessageW(L"TaskbarCreated");
     ChangeWindowMessageFilterEx(D.hwnd, D.wm_taskbar, MSGFLT_ALLOW, NULL);
     ocr_refresh();
