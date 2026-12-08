@@ -1775,6 +1775,8 @@ FUNC anno_render
         call d_frame
         jmp .Lar_ret
 .Lar_rect:
+        cmp dword ptr [rbx + AN_FILL], SHAPE_GRADIENT
+        je .Lar_gradient
         CORNERS eax, edx, r8d, r9d, r11, r13, ecx
         lea r10, [rsp + AR_RC]
         STORE_RECT r10, eax, edx, r8d, r9d
@@ -1790,7 +1792,14 @@ FUNC anno_render
 .Lar_rect_outline:
         call d_frame
         jmp .Lar_ret
+.Lar_gradient:
+        mov rcx, rbx
+        mov rdx, rsi
+        call ov_style_gradient
+        jmp .Lar_ret
 .Lar_ellipse:
+        cmp dword ptr [rbx + AN_FILL], SHAPE_GRADIENT
+        je .Lar_gradient
         cmp dword ptr [rbx + AN_FILL], 0
         je .Lar_ellipse_outline
         mov rcx, rbx

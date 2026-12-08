@@ -66,7 +66,9 @@
 #define PB_SIZES 1
 #define PB_COLORS 2
 #define PB_ORDER 4                      /* "to the front", "to the back", at the left: an annotation is picked */
-#define PB_FILL 8                       /* outline and solid fill, for rectangles and ellipses */
+#define PB_FILL 8                       /* shape styles for rectangles and ellipses */
+/* Reserve room for both bars, including the 18 property buttons of a picked shape. */
+#define BAR_ITEMS_BYTES (((TB_ITEMS + 18) * ITEM_BYTES + 15) & -16)
 /* present.h parts */
 #define PR_TOP 0
 #define PR_LABEL 1
@@ -368,6 +370,7 @@ SFUNC scale_tab
 5:      test edx, PB_FILL
         jz 6f
         lea eax, [rax + rcx*2]
+        add eax, ecx
         add eax, dword ptr [rip + .Ls9]
 6:      mov dword ptr [r8 + rdx*4], eax
         inc edx
@@ -910,7 +913,7 @@ ENDF
 SFUNC tip_text
         ENDPROLOG
         lea eax, [rcx - B_CUSTOM]
-        cmp eax, B_FILL + 1 - B_CUSTOM
+        cmp eax, B_FILL + SHAPE_GRADIENT - B_CUSTOM
         jbe .Ltip_style
         lea eax, [rcx - T_RECT]
         cmp eax, T_LAST - T_RECT
@@ -956,14 +959,21 @@ SFUNC pb_runs
         js 1f
         imul rax, rax, AN_BYTES
         add rax, qword ptr Ov(OV_ANN)
+        mov edx, dword ptr [rax + AN_FILL]
         mov ecx, dword ptr [rax + AN_TOOL]
         lea rax, [rip + .Lpb_of]
         movzx eax, byte ptr [rax + rcx]
         or eax, PB_ORDER
-        ret
-1:      lea rax, [rip + .Lpb_of]
+        jmp 2f
+1:      mov edx, dword ptr Ov(OV_FILL)
+        lea rax, [rip + .Lpb_of]
         movzx eax, byte ptr [rax + rcx]
-        ret
+2:      test eax, PB_FILL
+        jz 3f
+        cmp edx, SHAPE_GRADIENT
+        jne 3f
+        and eax, ~PB_COLORS
+3:      ret
 ENDF
 
 /* The text width cache belongs to one font and one language (a tooltip's text is
@@ -1090,9 +1100,12 @@ FUNC tb_items
 .Lti_fill:
         test al, PB_FILL
         jz .Lti_count
+        test al, PB_COLORS
+        jz 6f
         add r8d, dword ptr [rip + .Ls9]
-        TB_ITEM B_FILL
-        TB_ITEM B_FILL + 1
+6:      TB_ITEM B_FILL
+        TB_ITEM B_FILL + SHAPE_SOLID
+        TB_ITEM B_FILL + SHAPE_GRADIENT
 .Lti_count:
         mov rax, rsi                            /* (end - it) / ITEM_BYTES */
         sub rax, qword ptr [rsp + 32]
@@ -1202,7 +1215,7 @@ HFUNC tb_hit, 16
         HIT_RUN B_COLOR, 10
 11:     test r10d, PB_FILL
         jz 8f
-        HIT_RUN B_FILL, 2
+        HIT_RUN B_FILL, 3
 8:      mov eax, -1                             /* the bars' background */
         jmp 9f
 7:      xor eax, eax
@@ -1508,7 +1521,7 @@ FUNC place_toolbar
         PUSHREG r13
         PUSHREG r14
         PUSHREG r15
-        ALLOC 896
+        ALLOC PT_ITEMS + BAR_ITEMS_BYTES
         ENDPROLOG
         mov rbx, rcx
         ST_ENSURE
@@ -1757,7 +1770,7 @@ FUNC place_toolbar
         call ov_style_key
         or rsi, rax
         mov qword ptr [rbx + VIS_TB_KEY], rsi
-        add rsp, 896
+        add rsp, PT_ITEMS + BAR_ITEMS_BYTES
         pop r15
         pop r14
         pop r13
@@ -2166,7 +2179,7 @@ ENDF
 #define RF_TMP 560
 #define RF_SCH 576
 #define RF_ITEMS 592
-#define RF_MASK 1392
+#define RF_MASK (RF_ITEMS + BAR_ITEMS_BYTES)
 HFUNC refresh, 32
         PUSHREG rbx
         PUSHREG rsi
@@ -2175,7 +2188,7 @@ HFUNC refresh, 32
         PUSHREG r13
         PUSHREG r14
         PUSHREG r15
-        ALLOC 1520
+        ALLOC RF_MASK + 128
         ENDPROLOG
         cmp byte ptr Ov(OV_ACTIVE), 0
         je .Lrf_ret
@@ -2413,7 +2426,7 @@ HFUNC refresh, 32
         mov rax, qword ptr [rsp + RF_N + VIS_BYTES - 8]
         mov qword ptr [rbx + VIS_BYTES - 8], rax
 .Lrf_ret:
-        add rsp, 1520
+        add rsp, RF_MASK + 128
         pop r15
         pop r14
         pop r13
@@ -2793,9 +2806,9 @@ ENDF
 #define SY_HP 96                                /* POINT[8] */
 #define SY_R 160
 #define SY_LOOK 176
-#define SY_ITEMS 192                            /* Item[40] */
-#define SY_LD 992                               /* byte: the label was drawn */
-#define SY_FULL 993                             /* byte: the panel is drawn whole */
+#define SY_ITEMS 192                            /* storage for both bars */
+#define SY_LD (SY_ITEMS + BAR_ITEMS_BYTES)                               /* byte: the label was drawn */
+#define SY_FULL (SY_LD + 1)                             /* byte: the panel is drawn whole */
 SFUNC ovp_sync
         PUSHREG rbx
         PUSHREG rsi
@@ -2804,7 +2817,7 @@ SFUNC ovp_sync
         PUSHREG r13
         PUSHREG r14
         PUSHREG r15
-        ALLOC 1008
+        ALLOC SY_LD + 16
         ENDPROLOG
         ST_ENSURE
         call sh_check
@@ -3078,7 +3091,7 @@ SFUNC ovp_sync
         mov byte ptr [r12 + SH_PIX], al
         mov eax, dword ptr Ov(OV_PHASE)
         mov dword ptr [r12 + SH_PHASE], eax
-        add rsp, 1008
+        add rsp, SY_LD + 16
         pop r15
         pop r14
         pop r13
@@ -4687,7 +4700,7 @@ FUNC draw_toolbar
         PUSHREG r13
         PUSHREG r14
         PUSHREG r15
-        ALLOC 920
+        ALLOC DT_ITEMS + BAR_ITEMS_BYTES + 8
         ENDPROLOG
         mov rbx, rcx
         mov rsi, r8
@@ -4975,7 +4988,7 @@ FUNC draw_toolbar
         call draw_text_in
         API GdiFlush
 .Ldt_ret:
-        add rsp, 920
+        add rsp, DT_ITEMS + BAR_ITEMS_BYTES + 8
         pop r15
         pop r14
         pop r13

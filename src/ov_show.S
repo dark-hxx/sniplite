@@ -2030,8 +2030,8 @@ FUNC grab_target
         lea edx, [rax - T_RECT]
         cmp edx, T_ELLIPSE - T_RECT
         ja .Lgt_solid
-        cmp dword ptr [rcx + AN_FILL], 0
-        je 1f
+        cmp dword ptr [rcx + AN_FILL], SHAPE_SOLID
+        jne 1f
         /* With a drawing tool active, keep the interior available for drawing over it. */
         movups xmm0, xmmword ptr [rcx]
         movups xmm1, xmmword ptr [rcx + 16]

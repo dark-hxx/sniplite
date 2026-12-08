@@ -61,7 +61,9 @@
 #define B_COLOR                      50
 #define B_CUSTOM                     58 /* custom color swatch and color dialog */
 #define B_SAMPLE                     59 /* pick an annotation color from the screenshot */
-#define B_FILL                       60 /* outline, solid fill */
+#define B_FILL                       60 /* shape style buttons, indexed by SHAPE_* */
+#define SHAPE_SOLID                  1
+#define SHAPE_GRADIENT               2
 #define ACT_COPY                     0
 #define ACT_SAVE                     1
 #define ACT_PIN                      2

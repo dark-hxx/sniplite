@@ -886,8 +886,8 @@ FUNC ove_hit
         lea eax, [rcx - T_RECT]
         cmp eax, T_ELLIPSE - T_RECT
         ja .Lh_outline
-        cmp dword ptr [rbx + AN_FILL], 0
-        je .Lh_outline
+        cmp dword ptr [rbx + AN_FILL], SHAPE_SOLID
+        jne .Lh_outline
         mov rcx, rbx
         mov rdx, qword ptr [rsi + CX_PX]
         mov r8d, dword ptr [rsi + CX_S4]

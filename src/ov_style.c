@@ -230,7 +230,7 @@ bool ov_style_command(int id)
         put_int(OV_TIP, 0);
         return true;
     }
-    if (id == B_FILL || id == B_FILL + 1) {
+    if (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT) {
         if (prop_tool() != T_RECT && prop_tool() != T_ELLIPSE) return true;
         int fill = id - B_FILL;
         OvAnno *a = picked();
@@ -264,16 +264,16 @@ uint64_t ov_style_key(void)
 {
     /* Bits 0..38 belong to place_toolbar. High bits track style and size changes too. */
     uint32_t ch = (color_revision * 2654435761u) ^ current_color();
-    uint32_t color_tag = (ch ^ (ch >> 16)) & 0xFFFFu;
+    uint32_t color_tag = (ch ^ (ch >> 16)) & 0x7FFFu;
     uint32_t sz = (uint32_t)ov_style_prop_size() & 0x7Fu;
-    return ((uint64_t)(fill_style() != 0) << 39) | ((uint64_t)(O[OV_STYLE_PICK] != 0) << 40) |
-           ((uint64_t)color_tag << 41) | ((uint64_t)sz << 57);
+    return ((uint64_t)fill_style() << 39) | ((uint64_t)(O[OV_STYLE_PICK] != 0) << 41) |
+           ((uint64_t)color_tag << 42) | ((uint64_t)sz << 57);
 }
 
 bool ov_style_active(int id)
 {
     if (id == B_CUSTOM) return current_color() == kColors[8];
-    if (id == B_FILL || id == B_FILL + 1) return fill_style() == id - B_FILL;
+    if (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT) return fill_style() == id - B_FILL;
     return id == B_SAMPLE && O[OV_STYLE_PICK];
 }
 
@@ -283,7 +283,8 @@ const WCHAR *ov_style_tip(int id)
     case B_CUSTOM: return T(COLOR_CUSTOM);
     case B_SAMPLE: return T(COLOR_SAMPLE);
     case B_FILL: return T(SHAPE_OUTLINE);
-    case B_FILL + 1: return T(SHAPE_FILL);
+    case B_FILL + SHAPE_SOLID: return T(SHAPE_FILL);
+    case B_FILL + SHAPE_GRADIENT: return T(SHAPE_GRADIENT_OUTLINE);
     default: return L"";
     }
 }
@@ -314,7 +315,8 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
         float t = sp->max > sp->min ? (float)(sz - sp->min) / (float)(sp->max - sp->min) : 0.5f;
         t = t < 0.f ? 0.f : t > 1.f ? 1.f : t;
         float r = (2.0f + t * 7.5f) * sc;
-        uint32_t dc = (tool == T_MOSAIC) ? ui_pal[P_ICON] : current_color();
+        bool fixed_color = tool == T_MOSAIC || ((tool == T_RECT || tool == T_ELLIPSE) && fill_style() == SHAPE_GRADIENT);
+        uint32_t dc = fixed_color ? ui_pal[P_ICON] : current_color();
         if (dc == ui_pal[P_HIDE])
             dc = ui_pal[P_SHOWN];
         d_disc(s, (float)button->left + cell * 0.5f, (button->top + button->bottom) * 0.5f, r, dc, 255);
@@ -326,7 +328,7 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
         GdiFlush();
         return true;
     }
-    if (id != B_SAMPLE && id != B_CUSTOM && id != B_FILL && id != B_FILL + 1) return false;
+    if (id != B_SAMPLE && id != B_CUSTOM && (id < B_FILL || id > B_FILL + SHAPE_GRADIENT)) return false;
     RECT r = *button;
     int pad = MAXI(3, (r.right - r.left) / 4);
     r = rect_inflate(r, -pad);
@@ -346,21 +348,105 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
         d_icon(s, IC_EYEDROPPER, (float)button->left + off, (float)button->top + off, isz, color);
         return true;
     }
-    if (prop_tool() == T_ELLIPSE) {
-        if (id == B_FILL + 1) {
+    if (id == B_FILL + SHAPE_GRADIENT) {
+        POINT pt[2] = {{r.left, r.top}, {r.right - 1, r.bottom - 1}};
+        OvAnno a = {.tool = prop_tool(), .size = MAXI(2, pad / 3), .pt = pt, .npt = 2};
+        ov_style_gradient(&a, s);
+    } else if (prop_tool() == T_ELLIPSE) {
+        if (id == B_FILL + SHAPE_SOLID) {
             POINT pt[2] = {{r.left, r.top}, {r.right - 1, r.bottom - 1}};
-            OvAnno a = {.tool = T_ELLIPSE, .color = color, .pt = pt, .npt = 2, .fill = 1};
+            OvAnno a = {.tool = T_ELLIPSE, .color = color, .pt = pt, .npt = 2, .fill = SHAPE_SOLID};
             ov_style_ellipse(&a, s);
         } else {
             d_ellipse(s, (r.left + r.right)*.5f, (r.top + r.bottom)*.5f,
                       (r.right - r.left)*.5f - 1, (r.bottom - r.top)*.5f - 1, 2, color, 255);
         }
-    } else if (id == B_FILL + 1) {
+    } else if (id == B_FILL + SHAPE_SOLID) {
         d_fill(s, r, color);
     } else {
         d_frame(s, r, 2, color);
     }
     return true;
+}
+
+/* Reference swatches run left to right in the shape's own coordinate space. */
+static uint32_t gradient_color(int offset, int width)
+{
+    static const struct { int pos, r, g, b; } stops[] = {
+        {0, 0, 198, 255}, {20, 69, 160, 255}, {42, 234, 87, 233},
+        {66, 255, 88, 95}, {100, 255, 164, 0}
+    };
+    int pos = offset * 100, span = MAXI(1, width - 1);
+    int i = 1;
+    while (pos > stops[i].pos * span) ++i;
+    int den = (stops[i].pos - stops[i-1].pos) * span;
+    int t = pos - stops[i-1].pos * span;
+    int u = den - t;
+    int r = (stops[i-1].r * u + stops[i].r * t + den / 2) / den;
+    int g = (stops[i-1].g * u + stops[i].g * t + den / 2) / den;
+    int b = (stops[i-1].b * u + stops[i].b * t + den / 2) / den;
+    return (r << 16) | (g << 8) | b;
+}
+
+static float ellipse_height(float dx, float rx, float ry)
+{
+    if (dx <= -rx || dx >= rx || ry <= 0.f) return 0.f;
+    float v = dx / rx;
+    return ry * _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(1.f - v*v)));
+}
+
+static float pixel_overlap(float y, float extent)
+{
+    return MAXI(0.f, MINI(y + 1.f, extent) - MAXI(y, -extent));
+}
+
+void ov_style_gradient(const OvAnno *a, const Surf *s)
+{
+    RECT r = rect_corners(a->pt[0], a->pt[a->npt - 1]);
+    RECT clip = rect_isect(r, s->clip);
+    if (rect_empty(&clip)) return;
+    int width = r.right - r.left;
+    float rx = width * .5f, ry = (r.bottom - r.top) * .5f;
+    float cx = r.left + rx, cy = r.top + ry;
+    for (int x = clip.left; x < clip.right; ++x) {
+        uint32_t color = gradient_color(x - r.left, width);
+        if (a->tool == T_RECT) {
+            RECT col = {x, clip.top, x + 1, clip.bottom};
+            if (x < r.left + a->size || x >= r.right - a->size ||
+                2 * a->size >= r.bottom - r.top) {
+                d_fill(s, col, color);
+            } else {
+                col.bottom = MINI(clip.bottom, r.top + a->size);
+                d_fill(s, col, color);
+                col.top = MAXI(clip.top, r.bottom - a->size);
+                col.bottom = clip.bottom;
+                d_fill(s, col, color);
+            }
+            continue;
+        }
+
+        /* Four subpixel columns, each with an outer and inner ellipse.
+         * Skip the entire hole and blend only the two visible arcs. */
+        float outer[4], inner[4], extent = 0.f, hole = ry;
+        for (int i = 0; i < 4; ++i) {
+            float dx = x - cx + (i + .5f) * .25f;
+            outer[i] = ellipse_height(dx, rx, ry);
+            inner[i] = ellipse_height(dx, rx - a->size, ry - a->size);
+            extent = MAXI(extent, outer[i]);
+            hole = MINI(hole, inner[i]);
+        }
+        int end = MINI(clip.bottom, floor_int(cy + extent) + 1);
+        int hole_start = floor_int(cy - hole) + 1, hole_end = floor_int(cy + hole);
+        for (int y = MAXI(clip.top, floor_int(cy - extent)); y < end; ++y) {
+            if (y >= hole_start && y < hole_end) { y = hole_end - 1; continue; }
+            float coverage = 0.f;
+            for (int i = 0; i < 4; ++i)
+                coverage += pixel_overlap(y - cy, outer[i]) - pixel_overlap(y - cy, inner[i]);
+            int alpha = (int)(coverage * 63.75f + .5f);
+            if (alpha == 255) *surf_at(s, x, y) = 0xFF000000u | color;
+            else if (alpha > 0) d_fill_alpha(s, (RECT){x, y, x + 1, y + 1}, color, alpha);
+        }
+    }
 }
 
 /* Four vertical samples give a smooth boundary, with solid spans in between.

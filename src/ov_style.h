@@ -31,5 +31,6 @@ uint64_t ov_style_key(void);
 bool ov_style_active(int id);
 bool ov_style_button(const Surf *s, int id, const RECT *r, const RECT *band);
 const WCHAR *ov_style_tip(int id);
+void ov_style_gradient(const OvAnno *a, const Surf *s);
 void ov_style_ellipse(const OvAnno *a, const Surf *s);
 bool ov_style_hit(const OvAnno *a, POINT p, int margin);
