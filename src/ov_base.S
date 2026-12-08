@@ -51,14 +51,7 @@
 
 /* ---- data ----------------------------------------------------------------------------- */
 
-/* Which of the two orders the toolbar has, and how many entries that is. Set by
- * ocr_refresh (ocr_ui.c) when the module comes or goes, never while capturing. */
         .section .data$ov_base,"dw"
-        .balign 8
-        .globl tb_order
-tb_order:       .quad kTbOrder
-        .globl tb_count
-tb_count:       .long TB_ITEMS
         .balign 8
         .globl ui_pal
 ui_pal:         .quad kPalLight         /* the bars' colors: light until main.c says dark */
@@ -100,17 +93,6 @@ O:      .space OV_BYTES
 .Lf_1_05:       .long 0x3F866666        /* 1.05f */
 .Lf_1_25:       .long 0x3FA00000        /* 1.25f */
 
-        .globl kTbOrder
-kTbOrder:       .long T_RECT, T_ELLIPSE, T_LINE, T_ARROW, T_PEN, T_MARKER, T_MOSAIC, T_TEXT, T_NUMBER, T_SPOT, T_LENS
-                .long -1, B_UNDO, B_REDO, -1, B_GIF, B_REC, B_LONG, B_OCR, B_OCRCOPY, B_TRANSLATE, B_PIN, B_SAVE, B_CLOSE, B_OK
-/* Without OCR buttons when its module is absent; Translate remains an installation entry. */
-        .globl kTbPlain
-kTbPlain:       .long T_RECT, T_ELLIPSE, T_LINE, T_ARROW, T_PEN, T_MARKER, T_MOSAIC, T_TEXT, T_NUMBER, T_SPOT, T_LENS
-                .long -1, B_UNDO, B_REDO, -1, B_GIF, B_REC, B_LONG, B_TRANSLATE, B_PIN, B_SAVE, B_CLOSE, B_OK
-.Ltb_end:
-        .if kTbPlain - kTbOrder - 4 * TB_ITEMS || .Ltb_end - kTbPlain - 4 * (TB_ITEMS - 2)
-        .error "TB_ITEMS is not the number of entries of kTbOrder, or kTbPlain has not two less"
-        .endif
         .if TB_ITEMS - 2 + 17 > 40 /* commands plus the largest property bar must fit Item[40] */
         .error "Toolbar and property buttons exceed the paint buffers"
         .endif

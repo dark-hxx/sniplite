@@ -103,6 +103,10 @@ void config_defaults(Config *c)
     hotkey_parse(L"Shift+F3", &c->mod[HK_TOGGLE], &c->vk[HK_TOGGLE]);
     hotkey_parse(L"F4", &c->mod[HK_OCR], &c->vk[HK_OCR]);
     hotkey_parse(L"Shift+F4", &c->mod[HK_OCRCOPY], &c->vk[HK_OCRCOPY]);
+    for (int tool = T_RECT; tool <= T_LAST; tool++) {
+        c->toolbar.order[tool - T_RECT] = (uint8_t)tool;
+        c->toolbar.enabled |= 1u << tool;
+    }
     c->tray = true;
     c->pin_top = true;
     c->pin_text = true;
@@ -298,6 +302,44 @@ static uint32_t color_value(const WCHAR *s, uint32_t dflt)
     return v;
 }
 
+/* The INI stores stable names in display order; a minus sign disables that tool.
+ * Ignore unknown/repeated names. Tools absent from an older list follow in default order. */
+static const WCHAR *const toolbar_names[] = {
+    [T_RECT] = L"rect", [T_ELLIPSE] = L"ellipse", [T_LINE] = L"line", [T_ARROW] = L"arrow",
+    [T_PEN] = L"pen", [T_MARKER] = L"marker", [T_MOSAIC] = L"mosaic", [T_TEXT] = L"text",
+    [T_NUMBER] = L"number", [T_SPOT] = L"spotlight", [T_LENS] = L"magnifier"
+};
+_Static_assert(COUNTOF(toolbar_names) == T_COUNT, "toolbar names");
+
+static void load_toolbar(ToolbarLayout *layout, const WCHAR *path)
+{
+    WCHAR list[256];
+    DWORD n = GetPrivateProfileStringW(L"sniplite", L"toolbar_tools", L"", list, COUNTOF(list), path);
+    if (!n || n == COUNTOF(list) - 1)
+        return;
+    unsigned seen = 0;
+    int count = 0;
+    for (WCHAR *name = list, *next; name; name = next) {
+        next = wcschr(name, L',');
+        if (next)
+            *next++ = 0;
+        bool off = *name == L'-';
+        for (int tool = T_RECT; tool <= T_LAST; tool++) {
+            unsigned bit = 1u << tool;
+            if (!(seen & bit) && arg_eq(name + off, toolbar_names[tool])) {
+                seen |= bit;
+                layout->order[count++] = (uint8_t)tool;
+                if (off)
+                    layout->enabled &= ~bit;
+                break;
+            }
+        }
+    }
+    for (int tool = T_RECT; tool <= T_LAST; tool++)
+        if (!(seen & (1u << tool)))
+            layout->order[count++] = (uint8_t)tool;
+}
+
 bool config_load(Config *c)
 {
     config_defaults(c);
@@ -316,6 +358,7 @@ bool config_load(Config *c)
     }
     GetPrivateProfileStringW(L"sniplite", L"capture", L"dxgi", v, COUNTOF(v), path);
     c->gdi = arg_eq(v, L"gdi");
+    load_toolbar(&c->toolbar, path);
     c->tray = GetPrivateProfileIntW(L"sniplite", L"tray", 1, path) != 0;
     c->pin_top = GetPrivateProfileIntW(L"sniplite", L"pin_top", 1, path) != 0;
     c->pin_text = GetPrivateProfileIntW(L"sniplite", L"pin_text", 1, path) != 0;
@@ -370,6 +413,16 @@ bool config_save(const Config *c)
     str_addf(&s, L"block_fullscreen=%d\r\nblock_apps=%s\r\n", c->block_fullscreen ? 1 : 0, c->block_apps);
     str_addf(&s, L"capture=%s\r\ntray=%d\r\nauto_update=%d\r\npin_top=%d\r\npin_text=%d\r\n", c->gdi ? L"gdi" : L"dxgi",
              c->tray ? 1 : 0, c->auto_update ? 1 : 0, c->pin_top ? 1 : 0, c->pin_text ? 1 : 0);
+    str_add(&s, L"toolbar_tools=");
+    for (int i = 0; i < COUNTOF(c->toolbar.order); i++) {
+        int tool = c->toolbar.order[i];
+        if (i)
+            str_add(&s, L",");
+        if (!(c->toolbar.enabled & (1u << tool)))
+            str_add(&s, L"-");
+        str_add(&s, toolbar_names[tool]);
+    }
+    str_add(&s, L"\r\n");
     WCHAR cross[16];
     wsprintfW(cross, L"%06X", (unsigned)c->cross_color);
     str_addf(&s,

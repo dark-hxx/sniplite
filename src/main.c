@@ -78,6 +78,34 @@ extern uint8_t O[];                          /* the capture's state, laid out as
 extern const uint32_t kPalLight[], kPalDark[]; /* the colors of the capture's bars (ov_base.S), by P_* */
 extern const uint32_t *ui_pal;
 
+/* Snapshot once per capture. A settings reload cannot change which button is
+ * under a pressed mouse or disable a tool halfway through drawing an annotation. */
+int tb_order[TB_ITEMS], tb_count;
+unsigned tb_enabled;
+extern uint32_t ovp_scale_key;
+
+void ov_toolbar_begin(void)
+{
+    static const int actions[] = {B_UNDO, B_REDO, -1, B_GIF, B_REC, B_LONG, B_OCR, B_OCRCOPY,
+                                  B_TRANSLATE, B_PIN, B_SAVE, B_CLOSE, B_OK};
+    _Static_assert(T_LAST + 1 + COUNTOF(actions) == TB_ITEMS, "toolbar capacity");
+    tb_count = 0;
+    tb_enabled = D.cfg.toolbar.enabled;
+    for (int i = 0; i < COUNTOF(D.cfg.toolbar.order); i++) {
+        int tool = D.cfg.toolbar.order[i];
+        if (tb_enabled & (1u << tool))
+            tb_order[tb_count++] = tool;
+    }
+    if (tb_count)
+        tb_order[tb_count++] = -1;
+    for (int i = 0; i < COUNTOF(actions); i++) {
+        int id = actions[i];
+        if (ocr_there || (id != B_OCR && id != B_OCRCOPY))
+            tb_order[tb_count++] = id;
+    }
+    ovp_scale_key = ~0u; /* toolbar width is cached with the DPI-scaled metrics */
+}
+
 /* ---- hotkeys --------------------------------------------------------------------- */
 
 static void hotkey_apply(int id, UINT mod, UINT vk)

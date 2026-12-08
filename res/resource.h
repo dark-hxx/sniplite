@@ -185,6 +185,10 @@
 #define PREF_COUNTDOWN 3142
 #define PREF_CURSOR 3143
 #define PREF_CLICK_FX 3144
+#define PREF_TOOL_PICK 3145
+#define PREF_TOOL_ENABLED 3146
+#define PREF_TOOL_UP 3147
+#define PREF_TOOL_DOWN 3148
 #define PREF_BIND 3200
 #define PREF_HELP 6000
 #define P_HEADING 3500
@@ -195,6 +199,7 @@
 #define P_FORMAT_LABEL 3940
 #define P_FPS_LABEL 3941
 #define P_QUALITY_LABEL 3942
+#define P_TOOL_LABEL 3943
 
 /* Translation windows and the preferences entry. */
 #define PREF_TRANSLATE 3950

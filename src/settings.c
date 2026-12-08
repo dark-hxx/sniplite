@@ -1148,6 +1148,29 @@ static void set_language(int lang)
     EndDialog(S.dlg, 0);
 }
 
+static void toolbar_selection(HWND page, int at)
+{
+    int tool = S.cfg.toolbar.order[at];
+    CheckDlgButton(page, PREF_TOOL_ENABLED, (S.cfg.toolbar.enabled & (1u << tool)) != 0);
+    EnableWindow(GetDlgItem(page, PREF_TOOL_UP), at > 0);
+    EnableWindow(GetDlgItem(page, PREF_TOOL_DOWN), at + 1 < COUNTOF(S.cfg.toolbar.order));
+}
+
+static void toolbar_choices(HWND page, int at)
+{
+    _Static_assert(S_TIP_TOOL11 - S_TIP_TOOL1 == T_LAST - T_RECT, "annotation tool captions");
+    HWND list = GetDlgItem(page, PREF_TOOL_PICK);
+    SendMessageW(list, CB_RESETCONTENT, 0, 0);
+    for (int i = 0; i < COUNTOF(S.cfg.toolbar.order); i++) {
+        WCHAR label[96];
+        int tool = S.cfg.toolbar.order[i];
+        wsprintfW(label, L"%d. %s", i + 1, g_tr[S_TIP_TOOL1 + tool - T_RECT]);
+        SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)label);
+    }
+    SendMessageW(list, CB_SETCURSEL, at, 0);
+    toolbar_selection(page, at);
+}
+
 static void page_command(HWND page, int id, int code, HWND ctl)
 {
     WCHAR path[MAX_PATH], arg[MAX_PATH + 16];
@@ -1167,6 +1190,12 @@ static void page_command(HWND page, int id, int code, HWND ctl)
             S.cfg.rec_fps = rec_frame_rates[value];
         } else S.cfg.rec_audio = value;
         apply();
+        return;
+    }
+    if (id == PREF_TOOL_PICK && code == CBN_SELCHANGE) {
+        int at = (int)SendMessageW(ctl, CB_GETCURSEL, 0, 0);
+        if (at != CB_ERR)
+            toolbar_selection(page, at);
         return;
     }
     if (id == IDC_LANG) {
@@ -1215,6 +1244,31 @@ static void page_command(HWND page, int id, int code, HWND ctl)
     if (code != BN_CLICKED)
         return;
     switch (id) {
+    case PREF_TOOL_ENABLED:
+    case PREF_TOOL_UP:
+    case PREF_TOOL_DOWN: {
+        int at = (int)SendDlgItemMessageW(page, PREF_TOOL_PICK, CB_GETCURSEL, 0, 0);
+        if (at == CB_ERR)
+            break;
+        int tool = S.cfg.toolbar.order[at];
+        if (id == PREF_TOOL_ENABLED) {
+            unsigned bit = 1u << tool;
+            if (IsDlgButtonChecked(page, id) == BST_CHECKED)
+                S.cfg.toolbar.enabled |= bit;
+            else
+                S.cfg.toolbar.enabled &= ~bit;
+            apply();
+        } else {
+            int to = at + (id == PREF_TOOL_UP ? -1 : 1);
+            if (to >= 0 && to < COUNTOF(S.cfg.toolbar.order)) {
+                S.cfg.toolbar.order[at] = S.cfg.toolbar.order[to];
+                S.cfg.toolbar.order[to] = (uint8_t)tool;
+                if (apply())
+                    toolbar_choices(page, to);
+            }
+        }
+        break;
+    }
     case PREF_TRANSLATE:
         translate_manage(S.dlg);
         break;
@@ -1394,6 +1448,8 @@ static void page_command(HWND page, int id, int code, HWND ctl)
                 return;
             }
         } else if (page == S.page[PG_CAPTURE]) {
+            S.cfg.toolbar = d.toolbar;
+            toolbar_choices(page, 0);
             S.cfg.gdi = d.gdi;
             CheckRadioButton(page, IDC_DXGI, IDC_GDI, d.gdi ? IDC_GDI : IDC_DXGI);
             S.cfg.detect = d.detect;
@@ -2165,6 +2221,7 @@ static void populate_page(int i)
         CheckDlgButton(p, IDC_OPEN_CAPTURE, S.cfg.open_capture);
         break;
     case PG_CAPTURE:
+        toolbar_choices(p, 0);
         for (int k = 0; k <= DETECT_ELEMENTS; k++)
             SendDlgItemMessageW(p, IDC_DETECT, CB_ADDSTRING, 0, (LPARAM)g_tr[S_C_DETECT_CONTROLS + k]);
         SendDlgItemMessageW(p, IDC_DETECT, CB_SETCURSEL, S.cfg.detect, 0);

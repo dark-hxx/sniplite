@@ -949,6 +949,7 @@ FUNC ov_begin_ex
         mov word ptr OV(OV_LDOWN), 0    /* ldown, rubber */
         mov dword ptr OV(OV_DRAG), DR_NONE
         mov dword ptr OV(OV_TOOL), T_NONE
+        call ov_toolbar_begin
         call ov_style_reset
         mov dword ptr OV(OV_COLOR_IDX), 0
         mov byte ptr OV(OV_STYLE_PICK), 0

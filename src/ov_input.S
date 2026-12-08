@@ -1325,6 +1325,9 @@ FUNC on_key
         lea eax, [rbx - K_1]            /* Ctrl+1..9: the tools */
         cmp eax, 8
         ja .Lky_ret
+        inc eax                         /* shortcut stays with its tool, even after reordering */
+        bt dword ptr [rip + tb_enabled], eax
+        jnc .Lky_ret                    /* leave the highlight alone if the tool is disabled */
         cmp dword ptr [rip + O + OV_DRAG], DR_NONE
         jne .Lky_ret
         cmp dword ptr [rip + O + OV_PHASE], PH_SELECT

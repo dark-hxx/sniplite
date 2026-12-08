@@ -1,6 +1,7 @@
 /* Settings (sniplite.ini next to the exe) and hotkey text <-> key codes. */
 #pragma once
 #include "common.h"
+#include "annotation_tools.h"
 
 /* OCR hotkeys require the optional module; translation window/clipboard keys do not. */
 enum { HK_CAPTURE = 1, HK_COPY, HK_QUICK, HK_PIN, HK_TOGGLE, HK_PICK, HK_RECORD, HK_OCR, HK_OCRCOPY, HK_TRANSLATE, HK_TRANSLATE_CLIP, HK_TRANSLATE_CAPTURE, HK_COUNT };
@@ -10,6 +11,11 @@ enum { REC_AUD_OFF = 0, REC_AUD_SYS = 1, REC_AUD_MIC = 2, REC_AUD_BOTH = 3 };
 /* the file names to choose from; at most so many characters of a program's name in front of one; room for the
  * longest, the program's name and its "_" included, with its 0 */
 enum { NAME_COUNT = 7, APP_CAP = 40, NAME_CAP = APP_CAP + 1 + 32 };
+
+typedef struct {
+    uint8_t order[T_LAST];            /* includes disabled tools, so enabling restores their position */
+    unsigned enabled;                 /* bit 1 << tool ID */
+} ToolbarLayout;
 
 typedef struct {
     UINT mod[HK_COUNT], vk[HK_COUNT]; /* index HK_*; vk 0 = no hotkey */
@@ -24,6 +30,7 @@ typedef struct {
     bool block_fullscreen;            /* no hotkeys while the window in front fills its screen */
     uint32_t cross_color;             /* edge ruler crosshair and coordinate box, 0xRRGGBB */
     int theme;                        /* THEME_* */
+    ToolbarLayout toolbar;
     int detect;                       /* DETECT_* (ov_layout.inc) */
     int name;                         /* which of the NAME_COUNT file names (name_format) */
     bool app_name;                    /* the program whose window was captured goes in front of the file's name */

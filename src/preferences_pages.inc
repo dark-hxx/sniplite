@@ -404,6 +404,12 @@ static int compose_page(int which, int width, bool create)
         line_radio(f, IDC_DXGI, T(C_DXGI));
         line_radio(f, IDC_GDI, T(C_GDI));
         card_close(f);
+        head_help(f, T(P_TOOLBAR), S_P_TOOLBAR_HINT);
+        card_open(f);
+        line_pair_text(f, P_TOOL_LABEL, T(P_TOOL_PICK), PREF_TOOL_PICK, ROW_COMBO);
+        line_switch(f, PREF_TOOL_ENABLED, T(P_TOOL_ENABLED), 0);
+        line_buttons(f, PREF_TOOL_UP, T(P_TOOL_UP), PREF_TOOL_DOWN, T(P_TOOL_DOWN));
+        card_close(f);
         break;
     case PG_PIN:
         card_open(f);
