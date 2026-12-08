@@ -82,7 +82,6 @@
 #define ACT_LONG                     4
 #define ACT_RECORD                   5
 #define ACT_GIF                      6
-#define ACT_TRANSLATE                7
 #define SHOT_MAX_TILES               16
 
 /* Tile */

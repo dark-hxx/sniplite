@@ -6,7 +6,8 @@ bool pin_init(HINSTANCE inst, HWND daemon);
 /* Takes ownership of img. at_cursor: center on the cursor and shrink to fit the monitor;
  * otherwise the top-left goes to (x, y) at 100%. */
 bool pin_add(Img *img, int x, int y, bool at_cursor);
-bool pin_send(const Img *img); /* helper -> daemon; does not change the clipboard or write a file */
+/* helper -> daemon; does not change the clipboard or write a file. at: the pin's top-left, or NULL for the cursor */
+bool pin_send(const Img *img, const POINT *at);
 bool pin_receive(const COPYDATASTRUCT *data); /* daemon side, validates the image before pin_add */
 void pin_also_save(int x, int y); /* right after pin_add pinned a capture at (x, y): also_save for its picture */
 void pin_toggle_all(void);

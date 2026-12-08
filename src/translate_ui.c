@@ -1,6 +1,5 @@
 /* Native helper windows; workers never access controls or their lifetime. */
 #include "translate.h"
-#include "translate_picture.h"
 #include "translate_offline.h"
 #include "lang.h"
 #include "image.h"
@@ -14,8 +13,6 @@ typedef struct Job {
     TrService service;
     WCHAR *text, source[32], target[32];
     TrResult result;
-    TrPicture *picture;
-    Img image;
     bool install;
 } Job;
 typedef struct View {
@@ -26,15 +23,14 @@ typedef struct View {
     bool editor, loading;
     int scroll, selected;
     Job *job;
-    TrPicture *picture;
-    Img image;
-    HWND preview;
     TrService service;
 } View;
 static HWND hub;
 static View *views;
 static int jobs;
-static const WCHAR *codes[] = {L"auto", L"zh-CN", L"zh-TW", L"en", L"ja", L"ko", L"fr", L"de", L"es", L"ru"};
+const WCHAR *const tr_codes[TR_CODES] = {L"auto", L"zh-CN", L"zh-TW", L"en", L"ja", L"ko", L"fr", L"de", L"es", L"ru"};
+#define codes tr_codes
+const WCHAR *tr_code_name(int i) { return i == 0 ? T(TR_AUTO) : i <= 8 ? lang_name(i - 1) : L"Русский"; }
 
 static int dp(View *v, int n) { return (int)(n * v->scale + .5f); }
 static HWND ctl(View *v, int id) { return GetDlgItem(v->hwnd, id); }
@@ -89,7 +85,6 @@ static void layout(View *v)
         move(v, TR_INPUT, 14, 144, col, h - 244); move(v, TR_OUTPUT, 28 + col, 144, col, h - 244);
         move(v, TR_STATUS_TEXT, 14, h - 90, w - 28, 40);
         move(v, TR_SEND, 14, h - 42, 160, 30); move(v, TR_COPY, w - 214, h - 42, 200, 30);
-        move(v, TR_PICTURE, 184, h - 42, w - 412, 30); ShowWindow(ctl(v, TR_PICTURE), v->picture ? SW_SHOW : SW_HIDE);
     } else {
         int content = dp(v, 904);
         SCROLLINFO si = {sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, content - 1, (UINT)rc.bottom, v->scroll};
@@ -121,9 +116,6 @@ static void cancel(View *v)
 static void changed(View *v)
 {
     if (v->loading || v->editor) return;
-    if (IsWindow(v->preview)) DestroyWindow(v->preview);
-    v->preview = NULL;
-    img_destroy(&v->image); EnableWindow(ctl(v, TR_PICTURE), FALSE);
     cancel(v); text_set(v, TR_OUTPUT, L""); text_set(v, TR_STATUS_TEXT, T(TR_READY));
     EnableWindow(ctl(v, TR_COPY), FALSE);
 }
@@ -208,7 +200,6 @@ static DWORD WINAPI worker(void *arg)
 {
     Job *j = arg;
     if (j->install) tr_offline_install(j->source, j->target, j->cancel, &j->result);
-    else if (j->picture) tr_picture_run(j->picture, &j->service, j->source, j->target, j->cancel, &j->result, &j->image);
     else tr_run(&j->service, j->text, j->source, j->target, j->cancel, &j->result);
     PostMessageW(hub, TR_DONE, 0, (LPARAM)j);
     return 0;
@@ -241,13 +232,10 @@ static void start_request(View *v, bool install)
         if (j->cancel) CloseHandle(j->cancel);
         mem_free(j->text); mem_free(j); return;
     }
-    j->picture = v->picture; if (j->picture) InterlockedIncrement(&j->picture->refs);
     HANDLE t = CreateThread(NULL, 0, worker, j, 0, NULL);
-    if (!t) { tr_picture_release(j->picture); CloseHandle(j->cancel); mem_free(j->text); mem_free(j); text_set(v, TR_STATUS_TEXT, T(TR_NETWORK)); return; }
+    if (!t) { CloseHandle(j->cancel); mem_free(j->text); mem_free(j); text_set(v, TR_STATUS_TEXT, T(TR_NETWORK)); return; }
     CloseHandle(t); jobs++; v->job = j;
     if (!v->editor) {
-        if (IsWindow(v->preview)) DestroyWindow(v->preview);
-        v->preview = NULL; img_destroy(&v->image); EnableWindow(ctl(v, TR_PICTURE), FALSE);
         text_set(v, TR_OUTPUT, L"");
         EnableWindow(ctl(v, TR_COPY), FALSE);
     }
@@ -269,15 +257,7 @@ static LRESULT CALLBACK hub_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             } else if (j->result.code == TR_OK || j->result.code == TR_LAYOUT) {
                 str_add(&status, j->result.code == TR_LAYOUT ? T(TR_PIC_LAYOUT) : T(TR_SUCCESS)); str_add(&status, L" · "); str_add_ms(&status, j->result.ms); str_add(&status, L" ms");
                 if (v->editor) { str_add(&status, L"\r\n"); str_addn(&status, j->result.text.p, MINI(120, j->result.text.n)); }
-                else {
-                    text_set(v, TR_OUTPUT, j->result.text.p); EnableWindow(ctl(v, TR_COPY), TRUE);
-                    if (j->image.px) {
-                        if (IsWindow(v->preview)) DestroyWindow(v->preview);
-                        img_destroy(&v->image); v->image = j->image; memset(&j->image, 0, sizeof j->image);
-                        EnableWindow(ctl(v, TR_PICTURE), TRUE);
-                        v->preview = tr_picture_preview(v->hwnd, &v->picture->original, &v->image);
-                    }
-                }
+                else { text_set(v, TR_OUTPUT, j->result.text.p); EnableWindow(ctl(v, TR_COPY), TRUE); }
             } else {
                 str_add(&status, tr_error(j->result.code));
                 if (j->result.status) str_addf(&status, L" (HTTP %u)", j->result.status);
@@ -285,7 +265,6 @@ static LRESULT CALLBACK hub_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             }
             text_set(v, TR_STATUS_TEXT, status.p ? status.p : L""); str_free(&status);
         }
-        tr_picture_release(j->picture); img_destroy(&j->image);
         str_free(&j->result.text); mem_free(j->text); CloseHandle(j->cancel); mem_free(j); jobs--;
         return 0;
     }
@@ -326,9 +305,6 @@ static LRESULT CALLBACK view_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     if (m == WM_NCCREATE) { v = ((CREATESTRUCTW *)lp)->lpCreateParams; v->hwnd = h; SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)v); }
     if (!v) return DefWindowProcW(h, m, wp, lp);
     switch (m) {
-    case TR_PICTURE_CLOSED:
-        if (v->preview == (HWND)wp) v->preview = NULL;
-        return 0;
     case WM_SIZE: layout(v); return 0;
     case WM_DPICHANGED:
         v->scale = HIWORD(wp) / 96.f; v->scroll = 0; new_font(v);
@@ -369,10 +345,6 @@ static LRESULT CALLBACK view_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             if (v->editor) { editor_command(v, id); return 0; }
             else if (id == TR_SEND) start(v);
             else if (id == TR_OFFLINE_GET) start_request(v, true);
-            else if (id == TR_PICTURE && v->picture && v->image.px) {
-                if (IsWindow(v->preview)) SetForegroundWindow(v->preview);
-                else v->preview = tr_picture_preview(h, &v->picture->original, &v->image);
-            }
             else if (id == TR_MANAGE) {
                 cancel(v); translate_manage(h);
                 /* OCR may replace its selection while the nested editor loop is running. */
@@ -395,7 +367,7 @@ static LRESULT CALLBACK view_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     }
     case WM_CLOSE: DestroyWindow(h); return 0;
     case WM_DESTROY: {
-        cancel(v); tr_picture_release(v->picture); img_destroy(&v->image);
+        cancel(v);
         View **p = &views; while (*p && *p != v) p = &(*p)->next; if (*p) *p = v->next;
         if (v->font) DeleteObject(v->font);
         SetWindowLongPtrW(h, GWLP_USERDATA, 0); mem_free(v); return 0;
@@ -430,7 +402,7 @@ static View *create_view(HWND owner, bool editor)
         label(v, TR_LABEL, T(TR_SERVICE_NOTICE)); label(v, TR_LABEL + 1, T(TR_ORIGINAL)); label(v, TR_LABEL + 2, T(TR_RESULT));
         button(v, TR_MANAGE, T(TR_SERVICES_LABEL)); combo(v, TR_SOURCE); combo(v, TR_TARGET); button(v, TR_SWAP, L"⇄");
         for (int i = 0; i < COUNTOF(codes); i++) {
-            const WCHAR *name = i == 0 ? T(TR_AUTO) : i <= 8 ? lang_name(i - 1) : L"Русский";
+            const WCHAR *name = tr_code_name(i);
             SendMessageW(ctl(v, TR_SOURCE), CB_ADDSTRING, 0, (LPARAM)name);
             if (i) SendMessageW(ctl(v, TR_TARGET), CB_ADDSTRING, 0, (LPARAM)name);
         }
@@ -438,7 +410,6 @@ static View *create_view(HWND owner, bool editor)
         edit(v, TR_INPUT, true, 1024 * 1024); edit(v, TR_OUTPUT, true, 2 * 1024 * 1024);
         SendMessageW(ctl(v, TR_OUTPUT), EM_SETREADONLY, TRUE, 0);
         button(v, TR_OFFLINE_GET, T(TR_OFFLINE_GET));
-        button(v, TR_PICTURE, T(TR_PIC_PREVIEW)); EnableWindow(ctl(v, TR_PICTURE), FALSE);
         button(v, TR_SEND, T(TR_TRANSLATE)); button(v, TR_COPY, T(TR_COPY_RESULT)); EnableWindow(ctl(v, TR_COPY), FALSE);
     } else {
         button(v, TR_ADD_CHAT, T(TR_ADD_CHAT)); button(v, TR_ADD_HTTP, T(TR_ADD_HTTP)); button(v, TR_DUPLICATE, T(TR_DUPLICATE)); button(v, TR_DELETE, T(TR_DELETE));
@@ -481,22 +452,9 @@ HWND translate_text(HWND owner, const WCHAR *text)
     if (window) start((View *)GetWindowLongPtrW(window, GWLP_USERDATA));
     return window;
 }
-HWND translate_picture(HWND owner, const Img *image, const OcrOut *ocr, bool run)
-{
-    View *v = create_view(owner, false); if (!v) return NULL;
-    v->picture = tr_picture_create(image, ocr);
-    if (!v->picture) { DestroyWindow(v->hwnd); return NULL; }
-    Str text = {0}; ocr_text(ocr, L' ', &text); text_set(v, TR_INPUT, text.p ? text.p : L""); str_free(&text);
-    SendMessageW(ctl(v, TR_INPUT), EM_SETREADONLY, TRUE, 0); layout(v);
-    if (run) start(v);
-    return v->hwnd;
-}
-void translate_invalidate(HWND window) { if (IsWindow(window)) DestroyWindow(window); }
 bool translate_busy(void) { return views || jobs; }
 bool translate_message(MSG *m)
 {
-    for (View *v = views; v; v = v->next)
-        if (v->preview && (m->hwnd == v->preview || IsChild(v->preview, m->hwnd))) return IsDialogMessageW(v->preview, m) != 0;
     for (View *v = views; v; v = v->next) if (m->hwnd == v->hwnd || IsChild(v->hwnd, m->hwnd)) {
         if (m->message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0) {
             if (m->wParam == 'A') {

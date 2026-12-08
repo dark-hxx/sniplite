@@ -57,6 +57,7 @@ void ocr_panel(void);  /* the panel with the selection's text, beside it; again 
 void ocr_follow(void); /* the selection may have changed: read it again */
 void ocr_hide(void);   /* the capture ends or does something else */
 void ocr_copy(void);   /* the selection's text to the clipboard */
+void ocr_translate(void); /* the selection's picture translated in place, a card beside it; again hides it */
 /* The text of any picture. beside: where on the screen what it shows is. With an owner
  * window the text comes in the panel, beside that place and above the owner; without,
  * it goes to the clipboard. False when the module is missing (the preferences open) or the
@@ -70,6 +71,10 @@ int ocr_helper(int argc, WCHAR **argv); /* body of `sniplite.exe --ocr` and `--o
 void notice_corner(const WCHAR *line, const WCHAR *path, POINT on_monitor, int stay_ms);
 void notice_record_saved(const WCHAR *path, int duration_ms, POINT on_monitor);
 void notice_wait(void);
+/* The helper's side, for the translation card: a short notice in the middle of `at`, and
+ * the end of the capture a result was taken from. */
+void ocr_notice(const WCHAR *line, const WCHAR *more, RECT at);
+void ocr_end_capture(void);
 /* The text: rows separated by CR LF; lines of one row by `between` (a space, or a
  * tab for pasting into a spreadsheet). */
 void ocr_text(const OcrOut *o, WCHAR between, Str *s);

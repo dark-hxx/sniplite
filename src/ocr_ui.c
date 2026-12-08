@@ -12,6 +12,8 @@
  *   ocr_follow() called by the capture's refresh while the panel shows: a selection
  *                that changed is read again
  *   ocr_copy()   "copy text": the selection's text straight to the clipboard
+ *   ocr_translate() "translate": the selection's picture translated where it is, with a
+ *                card beside it (translate_picture.c); it follows the selection like the panel
  *   ocr_hide()   the capture ends, or does something else
  * Each is a small message down the pipe to the helper's standard input; a picture
  * travels as a file mapping.
@@ -48,14 +50,14 @@ extern const uint32_t *ui_pal;
 #define HUB_CLASS L"sniplite.ocr"
 #define HELPER_IDLE_MS 30000 /* how long a helper with nothing to do stays */
 
-enum { OP_PANEL = 1, OP_COPY, OP_HIDE, OP_TRANSLATE };
+enum { OP_PANEL = 1, OP_COPY, OP_HIDE, OP_TRANSLATE, OP_PAUSE, OP_RESUME }; /* OP_PAUSE, OP_RESUME: the selection is dragged */
 
 typedef struct {
     uint32_t op;
     int32_t w, h;   /* the picture */
     uint64_t map;   /* its file mapping, a handle of the helper's own */
     RECT at;        /* what it shows, on the screen: the panel goes beside it, a notice into its middle */
-    uint64_t owner; /* OP_PANEL: the window the panel belongs to */
+    uint64_t owner; /* OP_PANEL, OP_TRANSLATE: the window the panel or the card belongs to */
 } Wire;
 
 /* ---- the background program's side ------------------------------------------------- */
@@ -83,7 +85,9 @@ static struct {
     HANDLE proc, pipe; /* the helper and the pipe to its standard input */
     RECT sent;         /* the selection the panel was last given */
     bool seen;         /* the panel has been on the screen */
-    int then;          /* a text capture waits for its selection: 1 show the text, 2 copy it */
+    bool paused;       /* the translated picture stepped aside while the selection is dragged */
+    uint32_t mode;     /* what follows the selection: OP_PANEL or OP_TRANSLATE */
+    int then;          /* a text capture waits for its selection: 1 show the text, 2 copy it, 3 translate it */
 } H;
 
 /* Whether the module is installed decides what the toolbar offers. Looked up when it
@@ -191,8 +195,8 @@ static bool job_send(uint32_t op, const Pic *pic, const RECT *at, HWND owner)
     bool ok = false;
     AcquireSRWLockExclusive(&H.lock);
     for (int attempt = 0; attempt < 2 && !ok; attempt++) {
-        if (op == OP_HIDE ? !H.proc : !helper_start())
-            break; /* nobody to hide anything, or no helper to be had */
+        if (op == OP_HIDE || op == OP_PAUSE || op == OP_RESUME ? !H.proc : !helper_start())
+            break; /* nobody to tell, or no helper to be had */
         HANDLE theirs = NULL;
         DWORD wrote;
         if (map && !DuplicateHandle(GetCurrentProcess(), map, H.proc, &theirs, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
@@ -210,11 +214,11 @@ static bool job_send(uint32_t op, const Pic *pic, const RECT *at, HWND owner)
     return ok;
 }
 
-/* false once the panel was closed from its own side (Esc, its copy button) */
+/* false once the panel or the card was closed from its own side (Esc, a button) */
 static bool panel_alive(void)
 {
-    HWND p = FindWindowW(PANEL_CLASS, NULL);
-    bool shown = p && IsWindowVisible(p);
+    HWND p = FindWindowW(PANEL_CLASS, NULL), c = FindWindowW(TR_CARD_CLASS, NULL);
+    bool shown = (p && IsWindowVisible(p)) || (c && IsWindowVisible(c)); /* the panel may have become the card */
     if (shown)
         H.seen = true;
     return shown || !H.seen;
@@ -226,6 +230,7 @@ void ocr_hide(void)
         return;
     ocr_panel_on = 0;
     H.then = 0;
+    H.paused = false;
     job_send(OP_HIDE, NULL, NULL, NULL);
 }
 
@@ -254,18 +259,30 @@ void ocr_follow(void)
         return;
     }
     RECT sel = *OV_RC(OV_SEL);
-    if (OV_I32(OV_DRAG) != DR_NONE || rect_eq(&sel, &H.sent))
-        return; /* still being dragged, or read already */
+    int drag = OV_I32(OV_DRAG);
+    if (drag != DR_NONE) { /* still being dragged: a translated picture would be in the wrong place */
+        if (H.mode == OP_TRANSLATE && !H.paused && (drag == DR_MOVE || drag == DR_RESIZE) &&
+            job_send(OP_PAUSE, NULL, NULL, NULL))
+            H.paused = true;
+        return;
+    }
+    if (rect_eq(&sel, &H.sent)) { /* read already */
+        if (H.paused && job_send(OP_RESUME, NULL, NULL, NULL))
+            H.paused = false;
+        return;
+    }
     if (!panel_alive()) {
         ocr_panel_on = 0;
         return;
     }
     RECT at;
     Pic pic = selection(&at);
-    if (job_send(OP_PANEL, &pic, &at, *(HWND *)(O + OV_HWND)))
+    if (job_send(H.mode, &pic, &at, *(HWND *)(O + OV_HWND))) {
         H.sent = sel;
-    else
+        H.paused = false;
+    } else {
         ocr_panel_on = 0;
+    }
 }
 
 static bool module_there(void)
@@ -277,9 +294,11 @@ static bool module_there(void)
     return false;
 }
 
-void ocr_panel(void)
+/* The panel (OP_PANEL) or the translation (OP_TRANSLATE) beside the selection, following it.
+ * Asked again for what shows, it goes. */
+static void follow_begin(uint32_t mode)
 {
-    if (ocr_panel_on && panel_alive()) {
+    if (ocr_panel_on && H.mode == mode && panel_alive()) {
         ocr_hide();
         return;
     }
@@ -296,11 +315,15 @@ void ocr_panel(void)
         return;
     }
     memset(&H.sent, 0, sizeof H.sent);
-    H.seen = false;
+    H.seen = H.paused = false;
+    H.mode = mode;
     ocr_panel_on = 1;
     ocr_follow();
     capture_note(END_TEXT, NULL, true);
 }
+
+void ocr_panel(void) { follow_begin(OP_PANEL); }
+void ocr_translate(void) { follow_begin(OP_TRANSLATE); }
 
 void ocr_copy(void)
 {
@@ -314,19 +337,10 @@ void ocr_then(int mode)
 {
     if (!ov_active() || OV_I32(OV_PHASE) != PH_EDIT)
         return;
-    if (mode == 3) {
-        ocr_hide();
-        RECT at;
-        Pic pic = selection(&at);
-        if (!module_there()) { ov_cancel(); return; }
-        if (job_send(OP_TRANSLATE, &pic, &at, NULL)) {
-            capture_note(END_TEXT, NULL, true);
-            ov_cancel();
-        }
-    } else if (mode == 2) {
+    if (mode == 2) {
         finish(ACT_OCR);
     } else {
-        ocr_panel();
+        follow_begin(mode == 3 ? OP_TRANSLATE : OP_PANEL);
         refresh();
     }
 }
@@ -360,6 +374,7 @@ bool ocr_picture(const uint32_t *px, int w, int h, RECT beside, HWND owner)
     if (!module_there())
         return false;
     H.seen = false;
+    H.mode = OP_PANEL;
     return job_send(owner ? OP_PANEL : OP_COPY, &pic, &beside, owner);
 }
 
@@ -401,7 +416,7 @@ typedef struct {
 
 static struct {
     HWND hub;
-    HWND panel, edit, copy, table, translate, translation, picture_button;
+    HWND panel, edit, copy, table, translate;
     TrPicture *picture;
     HFONT font;
     HBRUSH white;
@@ -964,7 +979,6 @@ static void panel_layout(void)
     GetClientRect(U.panel, &rc);
     int bh = px(26), by = rc.bottom - px(44) + (px(44) - bh) / 2, cw = px(84), tw = px(72), mw = px(104), gap = px(8);
     SetWindowPos(U.translate, NULL, px(10), px(8), px(130), px(26), SWP_NOZORDER | SWP_NOACTIVATE);
-    SetWindowPos(U.picture_button, NULL, px(148), px(8), px(150), px(26), SWP_NOZORDER | SWP_NOACTIVATE);
     SetWindowPos(U.copy, NULL, rc.right - gap - cw, by, cw, bh, SWP_NOZORDER | SWP_NOACTIVATE);
     SetWindowPos(U.table, NULL, rc.right - gap - cw - gap - tw, by, tw, bh, SWP_NOZORDER | SWP_NOACTIVATE);
     SetWindowPos(U.mark, NULL, rc.right - gap - cw - gap - tw - gap - mw, by, mw, bh, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -1012,7 +1026,6 @@ static void job_drop(Wire *w)
 
 static void panel_hide(bool by_user)
 {
-    translate_invalidate(U.translation); U.translation = NULL;
     if (U.next && U.next->op == OP_PANEL) {
         job_drop(U.next);
         U.next = NULL;
@@ -1042,6 +1055,15 @@ static void panel_copy(void)
         return;
     }
     panel_hide(false);
+    ocr_end_capture();
+    if (wanted)
+        notice_show(T(OCR_COPIED), t, 1300);
+    mem_free(t);
+}
+
+/* A result was taken on the helper's side: the capture (or the long screenshot) is done. */
+void ocr_end_capture(void)
+{
     HWND d = ipc_find();
     if (d) {
         WCHAR *argv[1] = {L"_cancel"};
@@ -1049,9 +1071,13 @@ static void panel_copy(void)
         ipc_call(d, 1, argv, &reply);
         str_free(&reply);
     }
-    if (wanted)
-        notice_show(T(OCR_COPIED), t, 1300);
-    mem_free(t);
+}
+
+void ocr_notice(const WCHAR *line, const WCHAR *more, RECT at)
+{
+    N.at.x = (at.left + at.right) / 2, N.at.y = (at.top + at.bottom) / 2;
+    N.corner = false;
+    notice_show(line, more, more ? 1500 : 1300);
 }
 
 static LRESULT CALLBACK panel_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
@@ -1072,20 +1098,13 @@ static LRESULT CALLBACK panel_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     }
     case WM_COMMAND:
         if (LOWORD(wp) == ID_EDIT && HIWORD(wp) == EN_CHANGE) {
-            translate_invalidate(U.translation); U.translation = NULL;
-            EnableWindow(U.picture_button, FALSE);
-        } else if (LOWORD(wp) == TR_PICTURE && U.picture) {
-            translate_invalidate(U.translation);
-            U.translation = translate_picture(U.panel, &U.picture->original, &U.picture->layout, true);
-        } else if (LOWORD(wp) == TR_SEND) {
-            int n = GetWindowTextLengthW(U.edit);
-            WCHAR *text = mem_alloc(((size_t)n + 1) * sizeof(WCHAR));
-            if (text) {
-                GetWindowTextW(U.edit, text, n + 1);
-                translate_invalidate(U.translation);
-                U.translation = translate_window(U.panel, text);
-                mem_free(text);
-            }
+            EnableWindow(U.translate, FALSE); /* what is translated is the picture, not what was typed */
+        } else if (LOWORD(wp) == TR_SEND && U.picture) { /* the panel becomes the translation, in its place */
+            TrPicture *picture = U.picture;
+            InterlockedIncrement(&picture->refs);
+            panel_hide(false);
+            tr_card_picture(U.owner, U.at, picture);
+            tr_picture_release(picture);
         } else if (LOWORD(wp) == ID_COPY) {
             panel_copy();
         } else if (LOWORD(wp) == ID_TABLE || LOWORD(wp) == ID_MD) {
@@ -1100,9 +1119,8 @@ static LRESULT CALLBACK panel_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_DESTROY: /* the capture window took it along */
-        translate_invalidate(U.translation); U.translation = NULL;
         tr_picture_release(U.picture); U.picture = NULL;
-        U.panel = U.edit = U.copy = U.table = U.mark = U.translate = U.picture_button = NULL;
+        U.panel = U.edit = U.copy = U.table = U.mark = U.translate = NULL;
         return 0;
     }
     return DefWindowProcW(h, m, wp, lp);
@@ -1169,9 +1187,6 @@ static void panel_place(const Wire *w)
         U.translate = CreateWindowExW(0, L"BUTTON", T(TR_TRANSLATE), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, U.panel,
                                       (HMENU)(INT_PTR)TR_SEND, wc.hInstance, NULL);
         SendMessageW(U.translate, WM_SETFONT, (WPARAM)U.font, 0);
-        U.picture_button = CreateWindowExW(0, L"BUTTON", T(TR_PIC_TRANSLATE), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0,0,0,0,U.panel,
-            (HMENU)(INT_PTR)TR_PICTURE,wc.hInstance,NULL);
-        SendMessageW(U.picture_button, WM_SETFONT, (WPARAM)U.font, 0); EnableWindow(U.picture_button, FALSE);
         U.copy = CreateWindowExW(0, L"BUTTON", T(OCR_COPY), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 0, 0, U.panel,
                                  (HMENU)(INT_PTR)ID_COPY, wc.hInstance, NULL);
         U.table = CreateWindowExW(0, L"BUTTON", T(OCR_TABLE), WS_CHILD | WS_TABSTOP | BS_AUTOCHECKBOX | BS_PUSHLIKE, 0, 0, 0, 0, U.panel,
@@ -1207,7 +1222,6 @@ static void panel_fill(Result *r)
 {
     tr_picture_release(U.picture); U.picture = NULL;
     if (r->image.px) U.picture = tr_picture_create(&r->image, &r->layout);
-    EnableWindow(U.picture_button, U.picture != NULL);
     str_free(&U.plain);
     str_free(&U.tab);
     U.plain = r->plain, U.tab = r->tab;
@@ -1229,7 +1243,7 @@ static void panel_fill(Result *r)
         panel_move();
     }
     EnableWindow(U.copy, U.plain.n > 0);
-    EnableWindow(U.translate, U.plain.n > 0);
+    EnableWindow(U.translate, U.plain.n > 0 && U.picture);
     panel_status(!r->good ? T(OCR_FAILED) : U.plain.n ? NULL : T(OCR_NONE));
     InvalidateRect(U.panel, NULL, FALSE);
 }
@@ -1286,18 +1300,32 @@ static void job_pump(void)
 
 static void job_take(Wire *w)
 {
-    tr_picture_release(U.picture); U.picture = NULL;
-    if (U.picture_button) EnableWindow(U.picture_button, FALSE);
-    translate_invalidate(U.translation); U.translation = NULL;
-    if (w->op == OP_HIDE) {
-        panel_hide(false);
+    if (w->op == OP_PAUSE || w->op == OP_RESUME) {
+        tr_card_pause(w->op == OP_PAUSE);
         mem_free(w);
         return;
     }
-    if (w->op == OP_PANEL)
+    tr_picture_release(U.picture); U.picture = NULL;
+    if (U.translate) EnableWindow(U.translate, FALSE);
+    if (w->op == OP_HIDE) {
+        if (U.next && U.next->op == OP_TRANSLATE) {
+            job_drop(U.next);
+            U.next = NULL;
+        }
+        panel_hide(false);
+        tr_card_hide();
+        mem_free(w);
+        return;
+    }
+    if (w->op == OP_PANEL) {
+        tr_card_hide();
         panel_place(w);
-    else
+    } else if (w->op == OP_TRANSLATE) {
+        panel_hide(false);
+        tr_card_place((HWND)(UINT_PTR)w->owner, w->at);
+    } else {
         N.at.x = (w->at.left + w->at.right) / 2, N.at.y = (w->at.top + w->at.bottom) / 2;
+    }
     job_drop(U.next);
     U.next = w;
     job_pump();
@@ -1311,14 +1339,20 @@ static void job_done(Result *r)
         bool newer = U.next && U.next->op == OP_PANEL;
         if (!newer && U.panel && IsWindowVisible(U.panel))
             panel_fill(r);
+    } else if (r->wire.op == OP_TRANSLATE) {
+        bool newer = U.next && U.next->op == OP_TRANSLATE; /* another selection is on its way */
+        if (newer)
+            ;
+        else if (!r->good)
+            tr_card_status(T(OCR_FAILED), r->why);
+        else if (!r->plain.n || !r->image.px)
+            tr_card_status(T(OCR_NONE), NULL);
+        else
+            tr_card_start(&r->image, &r->layout);
     } else if (!r->good) {
         notice_show(T(OCR_FAILED), r->why, 3000);
     } else if (!r->plain.n) {
         notice_show(T(OCR_NONE), NULL, 1300);
-    } else if (r->wire.op == OP_TRANSLATE) {
-        if (N.hwnd) ShowWindow(N.hwnd, SW_HIDE);
-        if (r->image.px) translate_picture(NULL, &r->image, &r->layout, true);
-        else translate_text(NULL, r->plain.p);
     } else {
         const Str *t = r->table ? &r->tab : &r->plain;
         if (clip_put_text(U.hub, t->p))
@@ -1337,7 +1371,8 @@ static void job_done(Result *r)
  * here: the pipe's thread posts it, and posted messages come before timers. */
 static bool at_work(void)
 {
-    return translate_busy() || U.running || U.next || (U.panel && IsWindowVisible(U.panel)) || (N.hwnd && IsWindowVisible(N.hwnd));
+    return translate_busy() || tr_card_busy() || U.running || U.next || (U.panel && IsWindowVisible(U.panel)) ||
+           (N.hwnd && IsWindowVisible(N.hwnd));
 }
 
 static LRESULT CALLBACK hub_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
@@ -1351,7 +1386,7 @@ static LRESULT CALLBACK hub_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             KillTimer(h, TIMER_SLOW);
             if (U.panel && IsWindowVisible(U.panel))
                 panel_status(T(OCR_WORKING));
-            else if (U.running)
+            else if (U.running && !tr_card_busy()) /* the card says so itself */
                 notice_show(T(OCR_WORKING), NULL, 60000);
         } else if (at_work()) {
             U.idle = GetTickCount();
@@ -1429,7 +1464,7 @@ int ocr_helper(int argc, WCHAR **argv)
     SetTimer(U.hub, TIMER_IDLE, 2000, NULL);
     MSG m;
     while (GetMessageW(&m, NULL, 0, 0) > 0) {
-        if (translate_message(&m)) continue;
+        if (translate_message(&m) || tr_card_message(&m)) continue;
         if (U.panel && (m.hwnd == U.panel || IsChild(U.panel, m.hwnd))) {
             if (m.message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0 && m.wParam == VK_RETURN) {
                 panel_copy(); /* Ctrl+Enter: like the copy button */

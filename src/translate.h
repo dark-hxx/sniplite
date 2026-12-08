@@ -29,10 +29,12 @@ bool tr_get_secret(const TrService *s, Str *plain);
 void tr_defaults(TrService *s, int type);
 int tr_clipboard(Str *text); /* bounded Unicode snapshot; EXIT_* */
 int translate_cli(int argc, WCHAR **argv, bool json, Str *out);
-/* UI hosted by the calling helper. OCR owns a translation window until its source changes. */
+/* UI hosted by the calling helper. */
+#define TR_CODES 10
+extern const WCHAR *const tr_codes[TR_CODES]; /* "auto" first, then the targets */
+const WCHAR *tr_code_name(int i);              /* in the language itself; 0 is "detect" */
 HWND translate_window(HWND owner, const WCHAR *text);
 HWND translate_text(HWND owner, const WCHAR *text); /* opens and starts an explicit translation */
-void translate_invalidate(HWND window);
 bool translate_busy(void);
 bool translate_message(MSG *msg);
 void translate_manage(HWND owner);

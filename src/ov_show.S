@@ -1197,8 +1197,7 @@ FUNC output_image
 ENDF
 
 /* void finish(int act): ACT_COPY, ACT_SAVE or ACT_PIN the selection, ACT_OCR its text,
- * ACT_LONG a long screenshot that begins with it, ACT_RECORD a screen recording,
- * ACT_TRANSLATE the selection's image translation */
+ * ACT_LONG a long screenshot that begins with it, ACT_RECORD a screen recording */
 #define FI_OUT 48                       /* Img */
 #define FI_PATH 96                      /* WCHAR[MAX_PATH * 2] */
 #define FI_FRAME (FI_PATH + 2 * W_PATH_CAP)
@@ -1229,12 +1228,6 @@ FUNC finish
         call ocr_copy                   /* the text of the selection to the clipboard (ocr_ui.c) */
         jmp .Lfi_cancel
 .Lfi_notocr:
-        cmp ebx, ACT_TRANSLATE
-        jne .Lfi_nottranslate
-        mov ecx, 3
-        call ocr_then                   /* same selection translation as the tray and hotkey */
-        jmp .Lfi_ret
-.Lfi_nottranslate:
         cmp ebx, ACT_LONG
         jne .Lfi_notlong
         call long_begin                 /* the selection, growing as the user scrolls (scroll.c) */
@@ -2824,9 +2817,11 @@ FUNC on_button
         call ocr_panel                  /* the text panel beside the selection (ocr_ui.c) */
         jmp .Lob_refresh
 7:
-        mov ecx, ACT_TRANSLATE
         cmp ebx, B_TRANSLATE
-        je .Lob_finish
+        jne 8f
+        call ocr_translate              /* translated in place, a card beside it (ocr_ui.c) */
+        jmp .Lob_refresh
+8:
         mov ecx, ACT_OCR
         cmp ebx, B_OCRCOPY
         je .Lob_finish

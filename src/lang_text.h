@@ -1264,11 +1264,8 @@ X(TRAY_PINS, "贴图", "貼圖", "Pinned images", "ピン留め画像", "고정 
 
 #ifndef SETUP
 /* Translation helpers shared by GUI and CLI. */
-X(TR_PIC_PREVIEW, "图片预览", "圖片預覽", "Image preview", "画像プレビュー", "이미지 미리보기", "Aperçu image", "Bildvorschau", "Vista de imagen")
-X(TR_PIC_TRANSLATE, "图片翻译", "圖片翻譯", "Translate image", "画像を翻訳", "이미지 번역", "Traduire l’image", "Bild übersetzen", "Traducir imagen")
 X(TR_PIC_ORIGINAL, "原图", "原圖", "Original image", "元画像", "원본 이미지", "Image originale", "Originalbild", "Imagen original")
 X(TR_PIC_RESULT, "译图", "譯圖", "Translated image", "翻訳画像", "번역 이미지", "Image traduite", "Übersetztes Bild", "Imagen traducida")
-X(TR_PIC_SWITCH, "原图 / 译图", "原圖 / 譯圖", "Original / translated", "原文 / 訳文画像", "원본 / 번역", "Original / traduction", "Original / Übersetzung", "Original / traducción")
 X(TR_PIC_COPY, "复制当前图", "複製目前圖片", "Copy shown image", "表示画像をコピー", "현재 이미지 복사", "Copier l’image affichée", "Angezeigtes Bild kopieren", "Copiar imagen visible")
 X(TR_PIC_SAVE, "保存当前图", "儲存目前圖片", "Save shown image", "表示画像を保存", "현재 이미지 저장", "Enregistrer l’image", "Angezeigtes Bild speichern", "Guardar imagen visible")
 X(TR_PIC_PIN, "贴出当前图", "貼出目前圖片", "Pin shown image", "表示画像をピン留め", "현재 이미지 고정", "Épingler l’image", "Angezeigtes Bild anheften", "Fijar imagen visible")
