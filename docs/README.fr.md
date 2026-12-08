@@ -122,7 +122,7 @@ Sélectionnez la zone et appuyez sur Ctrl+Shift+R (ou sur Enregistrer) pour un M
 
 **Où sont enregistrées les captures ?**
 
-Ctrl+S ouvre la fenêtre d'enregistrement dans le dernier dossier utilisé ; la première fois, ou si ce dossier n'existe plus, dans le dossier d'enregistrement par défaut si vous l'avez changé, sinon dans Images. Les captures rapides (Shift+F1) vont directement dans le dossier d'enregistrement par défaut : le bureau, tant que vous ne le changez pas dans l'onglet Capture des préférences. Cochez-y « Enregistrer aussi chaque capture dans un fichier » : chaque capture copiée ou épinglée est alors aussi enregistrée dans ce dossier. Dans le même onglet, « Format du nom » permet de choisir comment les fichiers sont nommés, parmi quelques modèles avec la date et l'heure. Cochez en dessous « Commencer le nom du fichier par : » : chaque nom commence alors par le programme dont vous avez capturé la fenêtre, par exemple `Obsidian_sniplite_2026-12-03_10-15-00.png`, ou par le titre de cette fenêtre, selon le choix fait dans la liste juste en dessous.
+Ctrl+S ouvre la fenêtre d'enregistrement dans le dernier dossier utilisé ; la première fois, ou si ce dossier n'existe plus, dans le dossier d'enregistrement par défaut si vous l'avez changé, sinon dans `Downloads\sniplite\Screenshots`. Les captures rapides (Shift+F1) vont directement dans le dossier d'enregistrement par défaut : `Downloads\sniplite\Screenshots`, tant que vous ne le changez pas dans l'onglet Capture des préférences. Les vidéos sans emplacement propre vont dans `Downloads\sniplite\Recordings` ; les dossiers manquants sont créés. Cochez-y « Enregistrer aussi chaque capture dans un fichier » : chaque capture copiée ou épinglée est alors aussi enregistrée dans ce dossier. Dans le même onglet, « Format du nom » permet de choisir comment les fichiers sont nommés, parmi quelques modèles avec la date et l'heure. Cochez en dessous « Commencer le nom du fichier par : » : chaque nom commence alors par le programme dont vous avez capturé la fenêtre, par exemple `Obsidian_sniplite_2026-12-03_10-15-00.png`, ou par le titre de cette fenêtre, selon le choix fait dans la liste juste en dessous.
 
 **Et si les raccourcis gênent un jeu ?**
 
@@ -146,7 +146,7 @@ sniplite suit la langue de Windows. Pour en utiliser une autre, ouvrez les préf
 
 **Comment le mettre à jour ?**
 
-Une fois par jour, sniplite demande à GitHub s'il existe une version plus récente. Si oui, une notification apparaît en bas à droite, et un clic suffit pour mettre à jour. Seul le numéro de version est vérifié, rien n'est envoyé ; vous pouvez désactiver cela dans les préférences. Les versions portables ne recherchent pas les mises à jour : téléchargez la nouvelle depuis [Releases](https://github.com/dark-hxx/sniplite/releases/latest).
+Une fois par jour, sniplite demande à GitHub s'il existe une version plus récente. Si oui, une notification apparaît en bas à droite, et un clic suffit pour mettre à jour. Seul le numéro de version est vérifié, rien n'est envoyé ; vous pouvez désactiver cela dans les préférences. Les versions portables ne recherchent pas les mises à jour : téléchargez la nouvelle depuis [Releases](https://github.com/dark-hxx/sniplite/releases/latest). Les versions portables peuvent aussi activer **Lancer au démarrage** dans l'onglet Général des préférences : un raccourci vers l'EXE actuel est placé dans le dossier Démarrage ; après avoir déplacé l'EXE, réactivez-le.
 
 **Comment le désinstaller ?**
 

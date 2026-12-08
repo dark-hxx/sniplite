@@ -1166,7 +1166,12 @@ void save_dialog_args(Str *cmd, int x, int y)
     str_add(cmd, L" ");
     str_add_quoted(cmd, D.cfg.last_dir);
     str_add(cmd, L" ");
-    str_add_quoted(cmd, D.cfg.save_dir);
+    WCHAR dir[MAX_PATH];
+    if (D.cfg.save_dir[0])
+        lstrcpyW(dir, D.cfg.save_dir);
+    else
+        config_default_dir(false, true, dir); /* made, so that the dialog opens in it */
+    str_add_quoted(cmd, dir);
 }
 
 /* path was chosen in the dialog: the next one opens in its folder, also after a restart. */
@@ -1211,7 +1216,7 @@ typedef struct {
     POINT at;             /* the mouse: the notice goes to its monitor */
     int32_t quiet;        /* say nothing unless it failed */
     WCHAR name[NAME_CAP]; /* the file's name, without its ending */
-    WCHAR dir[MAX_PATH];  /* the folder from the settings, or empty: the desktop */
+    WCHAR dir[MAX_PATH];  /* the folder from the settings or the default one; empty: the desktop */
 } Quick;
 #define QUICK_PX 4096
 
@@ -1229,6 +1234,8 @@ static Quick *quick_open(int w, int h, POINT at, POINT mid, HANDLE give[2])
         q->w = w, q->h = h, q->at = at;
         file_name(q->name, mid);
         lstrcpynW(q->dir, D.cfg.save_dir, MAX_PATH);
+        if (!q->dir[0])
+            config_default_dir(false, true, q->dir);
     }
     return q;
 }
@@ -1699,7 +1706,7 @@ typedef struct {
     WCHAR path[2 * MAX_PATH];
 } RecDone;
 
-/* The file's path: as the settings say, on the desktop when they say nothing; a second
+/* The file's path: in the folder chosen for it, on the desktop when there is none; a second
  * recording in the same second gets a number. The folder is made when it is gone. */
 static bool rec_path(const RecStart *rs, WCHAR *path, int cap)
 {
@@ -1814,6 +1821,8 @@ static void record_start(int x, int y, int w, int h, int format)
     rs->at = at;
     file_name(rs->name, at);
     lstrcpynW(rs->dir, D.cfg.rec_dir[0] ? D.cfg.rec_dir : D.cfg.save_dir, COUNTOF(rs->dir));
+    if (!rs->dir[0])
+        config_default_dir(true, true, rs->dir);
     HANDLE th = CreateThread(NULL, 0, rec_start_thread, rs, 0, NULL);
     if (th) {
         CloseHandle(th);

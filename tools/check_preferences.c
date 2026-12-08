@@ -119,6 +119,17 @@ static void render_window(HWND window, const WCHAR *name)
     DeleteDC(dc);
 }
 
+/* The alert is modal: render it from inside its own loop, then answer it. */
+static const WCHAR *alert_file;
+static void CALLBACK render_alert(HWND window, UINT message, UINT_PTR id, DWORD time)
+{
+    KillTimer(NULL, id);
+    HWND shown = FindWindowW(PREF_ALERT_CLASS, NULL);
+    if (shown)
+        render_window(shown, alert_file);
+    alert.result = IDOK;
+}
+
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
 {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -145,6 +156,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
                 wsprintfW(file, L"%s-%s.bmp", names[page], theme == THEME_LIGHT ? L"light" : L"dark");
                 render_window(window, file);
             }
+            const WCHAR *mode = theme == THEME_LIGHT ? L"light" : L"dark";
+            WCHAR file[64];
+            select_page(PG_GENERAL);
+            show_tip(GetDlgItem(S.page[PG_GENERAL], PREF_HELP + S_G_OPEN_CAPTURE_NOTE), g_tr[S_G_OPEN_CAPTURE_NOTE], false);
+            wsprintfW(file, L"tip-%s.bmp", mode);
+            if (tip_anchor)
+                render_window(pref_tip, file);
+            hide_tip();
+            static WCHAR alert_name[64];
+            wsprintfW(alert_name, L"alert-%s.bmp", mode);
+            alert_file = alert_name;
+            SetTimer(NULL, 0, 50, render_alert);
+            pref_alert(T(U_CONFIRM), true);
             DestroyWindow(window);
             pump();
         }

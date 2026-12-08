@@ -121,6 +121,32 @@ void config_defaults(Config *c)
 
 void config_path(WCHAR *out, int cap) { ini_path(out, cap); }
 
+bool config_default_dir(bool record, bool make, WCHAR *dir)
+{
+    typedef HRESULT(WINAPI * GetKnown)(REFGUID, DWORD, HANDLE, PWSTR *);
+    typedef void(WINAPI * FreeTask)(void *);
+    static const GUID downloads = {0x374de290, 0x123f, 0x4565, {0x91, 0x64, 0x39, 0xc4, 0x92, 0x5e, 0x46, 0x7b}};
+    HMODULE shell = LoadLibraryW(L"shell32.dll"), ole = LoadLibraryW(L"ole32.dll");
+    GetKnown get = shell ? (GetKnown)(void *)GetProcAddress(shell, "SHGetKnownFolderPath") : NULL;
+    FreeTask free_task = ole ? (FreeTask)(void *)GetProcAddress(ole, "CoTaskMemFree") : NULL;
+    PWSTR known = NULL;
+    dir[0] = 0;
+    if (!get || !free_task || FAILED(get(&downloads, 0, NULL, &known)) || !known)
+        return false;
+    int n = lstrlenW(known);
+    bool ok = n + 32 < MAX_PATH;
+    if (ok) {
+        wsprintfW(dir, L"%s\\sniplite", known);
+        if (make)
+            CreateDirectoryW(dir, NULL);
+        lstrcatW(dir, record ? L"\\Recordings" : L"\\Screenshots");
+        if (make)
+            CreateDirectoryW(dir, NULL);
+    }
+    free_task(known);
+    return ok;
+}
+
 static const WCHAR *kHkKeys[HK_COUNT] = {NULL,           L"hotkey",        L"copy_hotkey",   L"quick_hotkey",
                                          L"pin_hotkey",   L"toggle_hotkey", L"pick_hotkey",   L"record_hotkey",
                                          L"ocr_hotkey",   L"ocr_copy_hotkey", L"translate_hotkey",

@@ -334,6 +334,24 @@ static void text_in(HDC dc, const WCHAR *text, RECT box, COLORREF fg, UINT flags
     box.top += MAXI(0, (box.bottom - box.top - (tm.bottom - tm.top)) / 2);
     DrawTextW(dc, text, -1, &box, flags);
 }
+/* Windows shows focus cues again after Alt as well, Alt+Tab included; only the keys that move the
+ * focus show the ring. */
+static bool nav_key_down(void)
+{
+    static const int keys[] = {VK_TAB, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_HOME, VK_END, VK_PRIOR, VK_NEXT};
+    for (int i = 0; i < COUNTOF(keys); i++)
+        if (GetKeyState(keys[i]) < 0)
+            return true;
+    return false;
+}
+static void track_key_focus(UINT m, WPARAM w)
+{
+    if ((m == WM_UPDATEUISTATE && LOWORD(w) == UIS_CLEAR && (HIWORD(w) & UISF_HIDEFOCUS)) || m == WM_SETFOCUS) {
+        if (nav_key_down())
+            style.key_focus = true;
+    } else if (m == WM_UPDATEUISTATE && LOWORD(w) == UIS_SET && (HIWORD(w) & UISF_HIDEFOCUS))
+        style.key_focus = false;
+}
 static bool show_focus(HWND h)
 {
     return style.key_focus && GetFocus() == h && !(SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
@@ -402,7 +420,11 @@ static void draw_pref_button(HWND h, HDC dc)
         HANDLE width = GetPropW(h, kTextWidth);
         RECT label = {0, 0, width ? (int)(INT_PTR)width : r.right - dip(h, 52), r.bottom};
         text_in(dc, text, label, fg, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
-        draw_switch(h, r, checked, enabled, bg);
+        int g = dip(h, 3), sw = dip(h, 40), sh = dip(h, 24), top = (r.bottom - sh) / 2;
+        RECT track = {0, 0, r.right - g, r.bottom}; /* room for the ring on its right */
+        draw_switch(h, track, checked, enabled, bg);
+        focus_box = (RECT){track.right - sw - g, top - g, r.right, top + sh + g};
+        focus_radius = sh / 2 + g;
     } else if (check) {
         int side = dip(h, 16), top = (r.bottom - side) / 2;
         RECT mark = {0, top, side, top + side};
@@ -534,12 +556,7 @@ static LRESULT CALLBACK pref_button_proc(HWND h, UINT m, WPARAM w, LPARAM l, UIN
             return 0;
         }
     }
-    if (m == WM_UPDATEUISTATE) {
-        if (LOWORD(w) == UIS_CLEAR && (HIWORD(w) & UISF_HIDEFOCUS))
-            style.key_focus = true;
-        else if (LOWORD(w) == UIS_SET && (HIWORD(w) & UISF_HIDEFOCUS))
-            style.key_focus = false;
-    }
+    track_key_focus(m, w);
     if (cid >= PREF_NAV && cid < PREF_NAV + PG_COUNT) {
         if (m == WM_GETDLGCODE && (w == VK_UP || w == VK_DOWN || w == VK_HOME || w == VK_END))
             return DLGC_WANTMESSAGE;
@@ -707,12 +724,7 @@ static LRESULT CALLBACK pref_combo_proc(HWND h, UINT msg, WPARAM w, LPARAM l, UI
     }
     if (msg == WM_ERASEBKGND)
         return 1;
-    if (msg == WM_UPDATEUISTATE) {
-        if (LOWORD(w) == UIS_CLEAR && (HIWORD(w) & UISF_HIDEFOCUS))
-            style.key_focus = true;
-        else if (LOWORD(w) == UIS_SET && (HIWORD(w) & UISF_HIDEFOCUS))
-            style.key_focus = false;
-    }
+    track_key_focus(msg, w);
     if (msg == WM_LBUTTONDOWN && style.key_focus) {
         HWND prev = GetFocus();
         style.key_focus = false;

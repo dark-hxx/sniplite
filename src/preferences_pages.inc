@@ -201,7 +201,7 @@ static void line_switch(Flow *f, int id, const WCHAR *label, int hint)
     int y = row(f), side = dip(p, 22), avail = MAXI(1, f->w - dip(p, 52));
     int width = hint ? MAXI(1, MINI(text_width(f, label, style.body) + 1, avail - side - dip(p, 4))) : avail;
     int h = MAXI(dip(p, 44), measured(f, label, width, style.body) + dip(p, 18));
-    HWND c = widget(f, id, ROW_CHECK, label, f->x, y, f->w, h);
+    HWND c = widget(f, id, ROW_CHECK, label, f->x, y, f->w + dip(p, 3), h); /* past the edge: the focus ring's room */
     look(c, LOOK_PLAIN);
     if (hint) {
         HWND help = widget(f, PREF_HELP + hint, ROW_ACTION, g_tr[hint], f->x + width + dip(p, 4), y + (h - side) / 2,

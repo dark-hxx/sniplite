@@ -128,7 +128,7 @@ Click the sniplite icon in the tray and choose **Screen ruler**, or run `sniplit
 
 **Where are my captures saved?**
 
-Ctrl+S opens the save dialog in the folder you last saved to; the first time, or if that folder is gone, in the default save location if you changed it, else in Pictures. Quick captures (Shift+F1) go straight into the default save location, which is the desktop until you change it on the Capture page of Settings. Tick "Also save each capture as a file" there, and every capture you copy or pin goes into that folder too. Under File name format, on the same page, you pick how the files are named, from a few patterns with the date and time. Tick "Start the file name with:" below it, and each name begins with the program whose window you captured, as in `Obsidian_sniplite_2026-12-03_10-15-00.png`, or with that window's title, as you choose in the list under it.
+Ctrl+S opens the save dialog in the folder you last saved to; the first time, or if that folder is gone, in the default save location if you changed it, else in `Downloads\sniplite\Screenshots`. Quick captures (Shift+F1) go straight into the default save location, which is `Downloads\sniplite\Screenshots` until you change it on the Capture page of Settings; recordings without a location of their own go to `Downloads\sniplite\Recordings`. Missing folders are created. Tick "Also save each capture as a file" there, and every capture you copy or pin goes into that folder too. Under File name format, on the same page, you pick how the files are named, from a few patterns with the date and time. Tick "Start the file name with:" below it, and each name begins with the program whose window you captured, as in `Obsidian_sniplite_2026-12-03_10-15-00.png`, or with that window's title, as you choose in the list under it.
 
 **What if the hotkeys get in the way of a game?**
 
@@ -152,7 +152,7 @@ sniplite follows the language of Windows. To use another, open Settings from the
 
 **How do I update?**
 
-Once a day sniplite asks GitHub whether there is a newer version. If there is, a notification appears at the bottom right, and one click updates. Only the version number is checked and nothing is uploaded; you can turn this off in Settings. The portable versions do not look for updates: get the new one from [Releases](https://github.com/dark-hxx/sniplite/releases/latest).
+Once a day sniplite asks GitHub whether there is a newer version. If there is, a notification appears at the bottom right, and one click updates. Only the version number is checked and nothing is uploaded; you can turn this off in Settings. The portable versions do not look for updates: get the new one from [Releases](https://github.com/dark-hxx/sniplite/releases/latest). The portable versions can still turn on **Start with Windows** on the General page of Settings: it puts a shortcut to the current EXE in the Startup folder, so turn it on again after moving the EXE.
 
 **How do I uninstall it?**
 
