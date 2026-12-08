@@ -77,6 +77,8 @@ Un clic sur l'étiquette de taille au-dessus d'une sélection ouvre la même fen
 
 Sans outil choisi, tout ce qui est dessiné sur une capture se fait glisser ailleurs ; avec l'outil Texte, un clic sur un texte le modifie et un glisser le déplace.
 
+Choisissez Mosaïque (Ctrl+7), puis **Flou gaussien** dans la barre de propriétés et tracez un rectangle. Survolez une zone floutée et tournez la molette vers le haut pour renforcer le flou ou vers le bas pour le réduire. Ctrl+Z annule le réglage.
+
 Pour appliquer un **contour dégradé** à un rectangle ou à une ellipse, choisissez ce style dans la barre de propriétés avant de dessiner ou après avoir sélectionné la forme.
 
 Pendant la saisie d'un texte, les flèches, Début, Fin et un clic déplacent le curseur ; Maj ou un glisser sélectionne, et la frappe remplace la sélection.

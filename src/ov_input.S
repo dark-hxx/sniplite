@@ -1026,13 +1026,14 @@ FUNC on_rbutton_up
         jmp refresh
 ENDF
 
-/* void on_wheel(int delta) */
+/* void on_wheel(int delta, POINT screen) */
 FUNC on_wheel
         PUSHREG rbx                     /* d */
         PUSHREG rsi
         PUSHREG rdi
         ALLOC 32
         ENDPROLOG
+        mov rsi, rdx
         cmp byte ptr [rip + O + OV_STYLE_PICK], 0
         jne .Lwh_ret
         cmp byte ptr [rip + O + OV_PICKER], 0  /* no window chain to step through */
@@ -1063,7 +1064,8 @@ FUNC on_wheel
         jmp .Lwh_refresh
 .Lwh_edit:
         mov ecx, ebx
-        call ov_style_wheel
+        mov rdx, rsi
+        call ov_style_wheel_at
 .Lwh_refresh:
         add rsp, 32
         pop rdi
@@ -1852,6 +1854,8 @@ HFUNC ov_proc, 16
         call ov_pin_hotkey
         jmp .Lp_zero
 .Lp_wheel:
+        LPARAM_POINT
+        mov rdx, rcx
         mov ecx, r8d                    /* GET_WHEEL_DELTA_WPARAM */
         sar ecx, 16
         call on_wheel

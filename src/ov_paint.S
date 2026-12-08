@@ -66,6 +66,7 @@
 #define PB_SIZES 1
 #define PB_COLORS 2
 #define PB_ORDER 4                      /* "to the front", "to the back", at the left: an annotation is picked */
+#define PB_MOSAIC 16                    /* pixelate / Gaussian blur */
 #define PB_FILL 8                       /* shape styles for rectangles and ellipses */
 /* Reserve room for both bars, including the 18 property buttons of a picked shape. */
 #define BAR_ITEMS_BYTES (((TB_ITEMS + 18) * ITEM_BYTES + 15) & -16)
@@ -141,7 +142,7 @@
 /* by tool: the runs of its property bar (a mosaic has no color, a spotlight neither
  * size nor color; the magnifier's sizes are its factors) */
 .Lpb_of: .byte 0, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS
-         .byte PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS, PB_SIZES, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS
+         .byte PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS, PB_SIZES | PB_MOSAIC, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS
          .byte 0, PB_SIZES | PB_COLORS
         .if . - .Lpb_of - T_COUNT
         .error "one entry per tool"
@@ -184,7 +185,7 @@ ovp_scale_key:
 .Lcell:         .space 4                /* mag_cell() */
 .Ltw:           .space 4                /* tool bar width */
 .Lth:           .space 4                /* bar height */
-.Lpw:           .space 4 * PB_FILL * 2 /* property bar width by what it holds (PB_*); 0: no bar */
+.Lpw:           .space 4 * PB_MOSAIC * 2 /* property bar width by what it holds (PB_*); 0: no bar */
 .Lmag_w:        .space 4
 .Lmag_h:        .space 4
 /* measured text widths: valid for one font (handle, scale), measuring DC and language */
@@ -372,9 +373,13 @@ SFUNC scale_tab
         lea eax, [rax + rcx*2]
         add eax, ecx
         add eax, dword ptr [rip + .Ls9]
-6:      mov dword ptr [r8 + rdx*4], eax
+6:      test edx, PB_MOSAIC
+        jz 7f
+        lea eax, [rax + rcx*2]
+        add eax, dword ptr [rip + .Ls9]
+7:      mov dword ptr [r8 + rdx*4], eax
         inc edx
-        cmp edx, PB_FILL * 2
+        cmp edx, PB_MOSAIC * 2
         jb 2b
         mov eax, dword ptr Ov(OV_S)
         mov dword ptr [rip + .Lst_key], eax
@@ -913,7 +918,7 @@ ENDF
 SFUNC tip_text
         ENDPROLOG
         lea eax, [rcx - B_CUSTOM]
-        cmp eax, B_FILL + SHAPE_GRADIENT - B_CUSTOM
+        cmp eax, B_BLUR - B_CUSTOM
         jbe .Ltip_style
         lea eax, [rcx - T_RECT]
         cmp eax, T_LAST - T_RECT
@@ -1098,6 +1103,12 @@ FUNC tb_items
         cmp edx, B_COLOR + 10
         jb 5b
 .Lti_fill:
+        test al, PB_MOSAIC
+        jz 7f
+        TB_ITEM B_PIXELATE
+        TB_ITEM B_BLUR
+        jmp .Lti_count
+7:
         test al, PB_FILL
         jz .Lti_count
         test al, PB_COLORS
@@ -1213,7 +1224,10 @@ HFUNC tb_hit, 16
 10:     test r10d, PB_COLORS
         jz 11f
         HIT_RUN B_COLOR, 10
-11:     test r10d, PB_FILL
+11:     test r10d, PB_MOSAIC
+        jz 12f
+        HIT_RUN B_PIXELATE, 2
+12:     test r10d, PB_FILL
         jz 8f
         HIT_RUN B_FILL, 3
 8:      mov eax, -1                             /* the bars' background */
@@ -2192,7 +2206,13 @@ HFUNC refresh, 32
         ENDPROLOG
         cmp byte ptr Ov(OV_ACTIVE), 0
         je .Lrf_ret
-        cmp byte ptr [rip + ocr_panel_on], 0    /* the text panel shows: it follows the selection */
+        cmp dword ptr Ov(OV_BLUR_STACK), 0
+        je 8f
+        mov eax, dword ptr Ov(OV_ACT_VER)
+        cmp eax, dword ptr Ov(OV_BLUR_STACK_VER)
+        je 8f
+        call canvas_rebuild
+8:      cmp byte ptr [rip + ocr_panel_on], 0    /* the text panel shows: it follows the selection */
         je .Lrf_nopanel
         call ocr_follow
 .Lrf_nopanel:
@@ -5090,7 +5110,9 @@ SFUNC paint_rect
         je 2f
         lea rcx, [rsp + PB_SRC]
         call canvas_surf
-2:      mov esi, dword ptr Ov(OV_PICK)          /* the pick and everything above it */
+2:      cmp dword ptr Ov(OV_BLUR_STACK), 0
+        jne 5f                                  /* these layers are already composited */
+        mov esi, dword ptr Ov(OV_PICK)          /* the pick and everything above it */
         test esi, esi
         jns 3f
         mov esi, dword ptr Ov(OV_NANN)

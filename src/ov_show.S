@@ -2655,6 +2655,11 @@ FUNC grab_update
         mov dword ptr [r11 + PT_Y], r10d
 .Lgu_done:
         inc dword ptr OV(OV_ACT_VER)
+        cmp dword ptr [rbx + AN_TOOL], T_MOSAIC
+        jne .Lgu_ret
+        cmp dword ptr [rbx + AN_FILL], MOSAIC_BLUR
+        jne .Lgu_ret
+        call canvas_cover_pick
 .Lgu_ret:
         add rsp, 32
         pop rdi

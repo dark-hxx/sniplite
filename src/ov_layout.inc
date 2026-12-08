@@ -64,6 +64,9 @@
 #define B_FILL                       60 /* shape style buttons, indexed by SHAPE_* */
 #define SHAPE_SOLID                  1
 #define SHAPE_GRADIENT               2
+#define B_PIXELATE                   63
+#define B_BLUR                       64
+#define MOSAIC_BLUR                  1
 #define ACT_COPY                     0
 #define ACT_SAVE                     1
 #define ACT_PIN                      2
@@ -114,7 +117,7 @@
 #define AN_TEXT                      32
 #define AN_NTEXT                     40
 #define AN_NUM                       44
-#define AN_FILL                      44 /* rectangle/ellipse only; shares the number tool's field */
+#define AN_FILL                      44 /* rectangle/ellipse/mosaic style; shares the number tool's field */
 #define AN_BYTES                     48
 
 /* Op */
@@ -264,7 +267,9 @@
 #define OV_EXPANDING                 2813 /* byte: DR_RESIZE started from outside auto-expand */
 #define OV_EXPAND_SKIP               2814 /* byte: suppress double-click copy right after auto-expand */
 #define OV_EXPAND0                   2816 /* RECT: O.sel before the current auto-expand drag */
-#define OV_BYTES                     2832
+#define OV_BLUR_STACK                2832 /* canvas includes the live layers sampled by a blur */
+#define OV_BLUR_STACK_VER            2836 /* OV_ACT_VER baked into that canvas */
+#define OV_BYTES                     2840
 
 /* element sizes */
 #define OV_FONTS_BYTES               16

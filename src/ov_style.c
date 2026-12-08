@@ -13,6 +13,10 @@ extern const uint32_t *ui_pal;
 extern bool anno_copy(OvAnno *dst, const OvAnno *src);
 extern bool op_push(int kind, int index, OvAnno *old);
 extern int prop_tool(void);
+extern int anno_at(POINT p);
+extern int tb_hit(POINT p);
+extern void pick_set(int index);
+extern bool canvas_rebuild(void);
 extern void pick_style(int size_idx, int color_idx);
 extern void text_caret_create(void);
 extern void draw_text_in(const RECT *B, const RECT *r, const WCHAR *t, uint32_t color);
@@ -33,6 +37,7 @@ static const SizeSpec kSizeSpec[SZ_COUNT] = {
 };
 
 static int tool_size[SZ_COUNT] = {4, 16, 10, 24, 13, 3};
+static int mosaic_style;
 static unsigned color_revision;
 static COLORREF custom_colors[16];
 
@@ -67,6 +72,7 @@ static int size_cat(int tool)
 
 void ov_style_reset(void)
 {
+    mosaic_style = 0;
     for (int i = 0; i < SZ_COUNT; ++i)
         tool_size[i] = kSizeSpec[i].def;
 }
@@ -105,7 +111,7 @@ int ov_style_prop_size(void)
     return cat >= 0 ? tool_size[cat] : 0;
 }
 
-void ov_style_wheel(int dir)
+static void ov_style_wheel(int dir)
 {
     int step_dir = dir > 0 ? 1 : -1;
     if (O[OV_TE_ON]) {
@@ -152,6 +158,30 @@ void ov_style_wheel(int dir)
     }
 }
 
+void ov_style_wheel_at(int dir, POINT screen)
+{
+    if (!O[OV_TE_ON] && get_int(OV_DRAG) == DR_NONE) {
+        POINT p = {screen.x - get_int(OV_SHOT + SHOT_VX), screen.y - get_int(OV_SHOT + SHOT_VY)};
+        if (!tb_hit(p)) {
+            int index = anno_at(p);
+            OvAnno *ann;
+            memcpy(&ann, O + OV_ANN, sizeof ann);
+            if (index >= 0 && ann[index].tool == T_MOSAIC && ann[index].fill == MOSAIC_BLUR) {
+                const OvAnno *a = &ann[index];
+                RECT r = rect_corners(a->pt[0], a->pt[a->npt - 1]);
+                if (rect_has(&r, p.x, p.y)) {
+                    pick_set(index);
+                    ov_style_wheel(dir);
+                    return;
+                }
+            }
+            const OvAnno *a = picked();
+            if (a && a->tool == T_MOSAIC && a->fill == MOSAIC_BLUR) return;
+        }
+    }
+    ov_style_wheel(dir);
+}
+
 bool ov_style_disabled(int id)
 {
     if (id != B_SIZE && id != B_SIZE + 2) return false;
@@ -167,12 +197,30 @@ static bool is_shape(const OvAnno *a) { return a && (a->tool == T_RECT || a->too
 static int fill_style(void)
 {
     const OvAnno *a = picked();
+    if (prop_tool() == T_MOSAIC) return a ? a->fill : mosaic_style;
     return is_shape(a) ? a->fill : get_int(OV_FILL);
+}
+
+/* Upper sampling tools need a fully composited source when editing a lower
+ * blur, or when the upper blur itself samples the live selection. */
+bool ov_blur_stack_needed(void)
+{
+    const OvAnno *a = picked();
+    if (!a) return false;
+    bool blur = a->tool == T_MOSAIC && a->fill == MOSAIC_BLUR;
+    int remaining = get_int(OV_NANN) - get_int(OV_PICK) - 1;
+    while (remaining-- > 0) {
+        ++a;
+        if (a->tool == T_MOSAIC && a->fill == MOSAIC_BLUR) return true;
+        if (blur && (a->tool == T_MOSAIC || a->tool == T_LENS)) return true;
+    }
+    return false;
 }
 
 void ov_style_begin(OvAnno *a)
 {
     if (is_shape(a)) a->fill = get_int(OV_FILL);
+    if (a->tool == T_MOSAIC) a->fill = mosaic_style;
 }
 
 static uint32_t current_color(void)
@@ -230,17 +278,21 @@ bool ov_style_command(int id)
         put_int(OV_TIP, 0);
         return true;
     }
-    if (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT) {
-        if (prop_tool() != T_RECT && prop_tool() != T_ELLIPSE) return true;
-        int fill = id - B_FILL;
+    bool mosaic = id == B_PIXELATE || id == B_BLUR;
+    if (mosaic || (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT)) {
+        int tool = prop_tool();
+        if (mosaic ? tool != T_MOSAIC : (tool != T_RECT && tool != T_ELLIPSE)) return true;
+        int fill = mosaic ? (id == B_BLUR ? MOSAIC_BLUR : 0) : id - B_FILL;
         OvAnno *a = picked();
-        if (is_shape(a) && a->fill != fill) {
+        if (a && a->fill != fill) {
             OvAnno old = {0};
             if (!anno_copy(&old, a) || !op_push(OP_EDIT, get_int(OV_PICK), &old)) return true;
             a->fill = fill;
             put_int(OV_ACT_VER, get_int(OV_ACT_VER) + 1);
+            if (mosaic && !get_int(OV_BLUR_STACK) && ov_blur_stack_needed()) canvas_rebuild();
         }
-        put_int(OV_FILL, fill);
+        if (mosaic) mosaic_style = fill;
+        else put_int(OV_FILL, fill);
         return true;
     }
     return false;
@@ -272,6 +324,7 @@ uint64_t ov_style_key(void)
 
 bool ov_style_active(int id)
 {
+    if (id == B_PIXELATE || id == B_BLUR) return (fill_style() == MOSAIC_BLUR) == (id == B_BLUR);
     if (id == B_CUSTOM) return current_color() == kColors[8];
     if (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT) return fill_style() == id - B_FILL;
     return id == B_SAMPLE && O[OV_STYLE_PICK];
@@ -280,6 +333,8 @@ bool ov_style_active(int id)
 const WCHAR *ov_style_tip(int id)
 {
     switch (id) {
+    case B_PIXELATE: return T(MOSAIC_PIXELATE);
+    case B_BLUR: return T(MOSAIC_GAUSSIAN);
     case B_CUSTOM: return T(COLOR_CUSTOM);
     case B_SAMPLE: return T(COLOR_SAMPLE);
     case B_FILL: return T(SHAPE_OUTLINE);
@@ -326,6 +381,18 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
         wsprintfW(txt, tool == T_LENS ? L"\x00D7%d" : L"%d", sz);
         draw_text_in(band, &tr, txt, ui_pal[P_ICON]);
         GdiFlush();
+        return true;
+    }
+    if (id == B_PIXELATE || id == B_BLUR) {
+        uint32_t ink = ui_pal[ov_style_active(id) ? P_ICON_ON : P_ICON];
+        float width = (float)(button->right - button->left);
+        float cx = button->left + width * .5f, cy = (button->top + button->bottom) * .5f;
+        if (id == B_PIXELATE) {
+            d_icon(s, IC_MOSAIC, cx - width * .3f, cy - width * .3f, width * .6f, ink);
+        } else {
+            for (int i = 5; i > 0; --i)
+                d_disc(s, cx, cy, width * .065f * i, ink, (6 - i) * 25);
+        }
         return true;
     }
     if (id != B_SAMPLE && id != B_CUSTOM && (id < B_FILL || id > B_FILL + SHAPE_GRADIENT)) return false;

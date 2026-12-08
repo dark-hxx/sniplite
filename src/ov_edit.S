@@ -2859,6 +2859,7 @@ FUNC pick_nudge
         movq qword ptr [rdx], xmm0
 .Lng_done:
         inc dword ptr OV(OV_ACT_VER)
+        call canvas_cover_pick
 .Lng_ret:
         add rsp, 80
         pop rdi
