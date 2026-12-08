@@ -30,7 +30,7 @@
 - **Komplett**: Screenshots, Pins, Pfeile, Text, Verpixeln, Spotlight, Lupe, alles dabei
 - **Messen**: Ein Bildschirmlinieal misst Abstand, Größe und Winkel zwischen zwei Punkten; Umschalt rastet auf 0°/45°/90° ein, Alt misst von der Mitte aus, Enter kopiert den Messwert; das Randlineal zeigt dauerhaft Skalen am oberen und linken Bildschirmrand, ein dünnes Fadenkreuz folgt der Maus und zeigt beim Anhalten die Koordinaten samt Pixel-Lupe
 - **Texterkennung**: liest den Text einer Aufnahme, auch Tabellen; ein optionales Modul, das vollständig auf dem eigenen Computer läuft
-- **Scrollaufnahmen**: Seite manuell scrollen, sie wird laufend zusammengesetzt
+- **Scrollaufnahmen**: Nach unten scrollen, um die Aufnahme zu verlängern, oder wieder nach oben scrollen, um das untere Ende zu kürzen
 - **Aufnahme**: Bereich auswählen und Ctrl+Shift+R für MP4 (H.264) oder Ctrl+Shift+G (die GIF-Schaltfläche links neben der Aufnahme) für GIF drücken, mit Pause/Fortsetzen; das Infobereichsmenü oder eine Taste, die Sie in den Einstellungen auf der Seite Tasten festlegen, startet die Aufnahme direkt nach der Bereichsauswahl
 - **Sauber**: keine Werbung, Open Source, keine Protokolle, keine Datensammlung
 - **Mehrsprachig**: 8 Sprachen; richtet sich nach Windows, solange Sie keine wählen

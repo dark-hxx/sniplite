@@ -30,7 +30,7 @@
 - **Complet** : captures, épingles, flèches, texte, mosaïque, projecteur, loupe : tout y est
 - **Mesurer** : une règle d'écran mesure la distance, la taille et l'angle entre deux points ; Maj accroche à 0°/45°/90°, Alt mesure depuis le centre et Entrée copie le relevé ; la règle de bord garde des graduations en haut et à gauche de l'écran, avec un fin réticule qui suit la souris, un cadre de coordonnées et une loupe de pixels à l'arrêt
 - **Reconnaissance de texte** : lit le texte d'une capture, tableaux compris ; un module facultatif qui fonctionne entièrement sur votre ordinateur
-- **Captures défilantes** : faites défiler la page manuellement, elle est assemblée au fur et à mesure
+- **Captures défilantes** : faites défiler vers le bas pour allonger la capture ou remontez pour en rogner le bas
 - **Enregistrement** : sélectionnez une zone et appuyez sur Ctrl+Shift+R pour enregistrer en MP4 (H.264) ou Ctrl+Shift+G (le bouton GIF à gauche d'Enregistrer) pour un GIF, avec pause/reprise ; le menu de la zone de notification, ou un raccourci que vous définissez dans l'onglet Raccourcis des préférences, lance l'enregistrement dès que la zone est choisie
 - **Propre** : sans publicité, open source, sans journaux, sans collecte de données
 - **Multilingue** : 8 langues ; suit celle de Windows, sauf si vous en choisissez une

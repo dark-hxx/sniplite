@@ -1,4 +1,4 @@
-/* The long screenshot: the selection keeps growing while the user scrolls.
+/* The long screenshot: the selection follows the end of the visible page as the user scrolls.
  *
  * The capture window is gone; a thin frame marks the region, a small bar below it
  * has the buttons, and a strip beside it shows what has been put together so far.
@@ -18,10 +18,10 @@
  *   if it is clear of the runner-up; otherwise the frame is left out and the bar says
  *   to scroll back a little, until a frame fits again.
  *
- *   The canvas only ever grows at its end: the rows of the frame below what it has
- *   are appended. So a header that stays at the top of the page appears once, at the
- *   top. Rows at the bottom that did not move with the rest (a footer that stays) are
- *   held back, and added once at the very end.
+ *   Scrolling forward appends newly visible rows. Scrolling back trims the canvas
+ *   to the matched frame's bottom, down to the initial selection. A fixed header appears once, at
+ *   the top. Rows at the bottom that did not move with the rest (a fixed footer)
+ *   are held back and added once at the very end.
  *
  * Cost: one read of the region per tick, a pass over its pixels for the hashes, and a
  * few thousand table steps when something moved. Ticks slow down while nothing does. */
@@ -61,7 +61,7 @@ extern uint8_t O[]; /* the capture's state (ov_layout.inc) */
 extern const uint32_t *ui_pal; /* the bars' colors, by P_* (ov_base.S, main.c) */
 
 static struct {
-    bool on, first, lost, full;
+    bool on, first, lost;
     bool reading; /* the text panel shows the picture's text: nothing is added meanwhile */
     RECT rc; /* the region on the screen */
     int w, h;
@@ -73,7 +73,7 @@ static struct {
     int rows, max_rows;
     int pos;          /* the canvas row at the top of the last frame that fitted */
     uint32_t *chash;  /* STRIPS hashes per canvas row */
-    uint32_t *fhash, *phash; /* per row of this frame, of the one before */
+    uint32_t *fhash, *phash; /* per row of this frame, of the last one that fitted */
     int x0, sw;       /* the strips: first column, width */
     Slot *table;
     int tsize;
@@ -107,14 +107,22 @@ static inline uint32_t strip_hash(const uint32_t *p, int n)
     return h + !h; /* 0 marks a free slot */
 }
 
-static void hash_frame(void)
+/* While lost, fhash still holds the rejected frame; keep phash for matching on recovery. */
+static bool hash_frame(void)
 {
+    const uint32_t *prev = L.lost ? L.fhash : L.phash;
+    bool changed = L.first;
     for (int y = 0; y < L.h; y++) {
         const uint32_t *row = L.shot.px + (size_t)y * L.w + L.x0;
-        uint32_t *out = L.fhash + (size_t)y * STRIPS;
+        uint32_t hashes[STRIPS];
         for (int s = 0; s < STRIPS; s++)
-            out[s] = strip_hash(row + s * L.sw, L.sw);
+            hashes[s] = strip_hash(row + s * L.sw, L.sw);
+        size_t offset = (size_t)y * STRIPS;
+        if (!changed && memcmp(hashes, prev + offset, sizeof hashes))
+            changed = true;
+        memcpy(L.fhash + offset, hashes, sizeof hashes);
     }
+    return changed;
 }
 
 static inline Slot *slot_of(uint32_t key)
@@ -200,7 +208,6 @@ static void append(int y, int n)
     memcpy(L.canvas + (size_t)L.rows * L.w, L.shot.px + (size_t)y * L.w, (size_t)n * row);
     memcpy(L.chash + (size_t)L.rows * STRIPS, L.fhash + (size_t)y * STRIPS, (size_t)n * STRIPS * sizeof(uint32_t));
     L.rows += n;
-    L.full = L.rows >= L.max_rows;
 }
 
 /* the small copy of the canvas: every finished row of it, each pixel the average of
@@ -243,7 +250,7 @@ static void bar_text(WCHAR *t, int cap, uint32_t *color)
     if (L.lost) {
         lstrcpynW(t, T(LONG_LOST), cap);
         *color = ui_pal[P_WARN];
-    } else if (L.full) {
+    } else if (L.rows == L.max_rows) {
         lstrcpynW(t, T(LONG_FULL), cap);
     } else if (L.rows <= L.h) {
         lstrcpynW(t, T(LONG_HINT), cap);
@@ -345,22 +352,24 @@ static void view_paint(HWND h)
 /* The frame in L.shot goes onto the canvas. False when it is the same as the one before. */
 static bool stitch_frame(void)
 {
-    hash_frame();
+    if (!hash_frame())
+        return false;
     if (L.first) {
         L.first = false;
         append(0, L.h);
-    } else if (!memcmp(L.fhash, L.phash, (size_t)L.h * STRIPS * sizeof(uint32_t))) {
-        return false;
     } else {
         int at;
         L.lost = !place(&at);
-        if (!L.lost && at != L.pos) {
+        if (L.lost)
+            return true;
+        if (at != L.pos) {
             int foot = 0; /* rows at the bottom that stayed where they were while the rest moved */
             while (foot < L.h / 2 && !memcmp(L.fhash + (size_t)(L.h - 1 - foot) * STRIPS, L.phash + (size_t)(L.h - 1 - foot) * STRIPS,
                                              STRIPS * sizeof(uint32_t)))
                 foot++;
-            int keep = L.pos + L.h - foot;
-            if (foot && L.rows > keep && L.rows <= L.pos + L.h && keep > 0) { /* they were appended as if they belonged there */
+            /* Drop the previous footer on the way down, or the overshoot on the way back. */
+            int keep = MAXI(0, MINI(L.pos, at)) + L.h - foot;
+            if (L.rows > keep) {
                 L.rows = keep;
                 L.trows = MINI(L.trows, keep * L.tw / L.w);
             }
@@ -377,7 +386,7 @@ static bool stitch_frame(void)
 /* The end: what the last frame has below the canvas, the footer that was held back. */
 static void stitch_finish(void)
 {
-    int rest = L.rows - L.pos;
+    int rest = L.rows - MAXI(0, L.pos);
     if (!L.lost && rest >= 0 && rest < L.h)
         append(rest, L.h - rest);
 }
@@ -402,7 +411,7 @@ static void stitch_free(void)
 static bool stitch_start(int w, int h)
 {
     L.w = w, L.h = h;
-    L.first = true, L.lost = L.full = false;
+    L.first = true, L.lost = false;
     L.rows = L.pos = 0, L.committed = 0;
     L.max_rows = MAXI(MINI(MAX_ROWS, MAX_PIXELS / w), 2 * h);
     L.x0 = w / 16, L.sw = MAXI((w - 2 * L.x0) / STRIPS, 1);
@@ -430,17 +439,8 @@ static void reading_end(void)
     InvalidateRect(L.bar, NULL, FALSE);
 }
 
-static void tick(void)
+static void sample_frame(void)
 {
-    if (ov_active()) { /* a capture began: this one is over */
-        long_end();
-        return;
-    }
-    if (L.reading) { /* until the text panel is closed */
-        if (ocr_picture_shown())
-            return;
-        reading_end();
-    }
     bool was_first = L.first, was_lost = L.lost;
     int rows = L.rows, pos = L.pos;
     grab();
@@ -457,6 +457,20 @@ static void tick(void)
         InvalidateRect(L.view, NULL, FALSE);
     if (rows != L.rows || was_lost != L.lost)
         InvalidateRect(L.bar, NULL, FALSE);
+}
+
+static void tick(void)
+{
+    if (ov_active()) { /* a capture began: this one is over */
+        long_end();
+        return;
+    }
+    if (L.reading) { /* until the text panel is closed */
+        if (ocr_picture_shown())
+            return;
+        reading_end();
+    }
+    sample_frame();
 }
 
 static int bar_hit(LPARAM lp)
@@ -625,6 +639,8 @@ static void long_done(int button)
         long_end();
         return;
     }
+    if (!L.reading)
+        sample_frame(); /* the last scroll may have arrived between timer ticks */
     if (button == BT_OCR || button == BT_OCRCOPY) {
         long_text(button == BT_OCR);
         return;

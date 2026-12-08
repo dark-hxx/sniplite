@@ -30,7 +30,7 @@
 - **Complete**: screenshots, pins, arrows, text, mosaic, spotlight, magnifier: it is all there
 - **Measure**: a screen ruler measures the distance, size and angle between two points; Shift snaps to 0°/45°/90°, Alt measures from the centre, Enter copies the readout; an edge ruler keeps ticks along the top and left edges, and a crosshair follows the mouse with a coordinate box when it stops and a pixel loupe — the two run and switch independently in the tray menu
 - **Text recognition**: read the text in a capture, tables included; an optional module that runs entirely on your computer
-- **Long screenshots**: scroll the page manually and it is stitched together as you go
+- **Long screenshots**: scroll down to extend the capture, or scroll back up to trim the bottom
 - **Record**: select an area and press Ctrl+Shift+R for MP4 (H.264) or Ctrl+Shift+G (the GIF button to the left of Record) for GIF, with pause/resume support; the tray menu, or a hotkey you set on the Hotkeys page of Settings, starts a recording straight after you pick the area
 - **Clean**: no ads, open source, no logs, no data collected
 - **Multilingual**: 8 languages, following Windows unless you pick one

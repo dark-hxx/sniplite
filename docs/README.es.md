@@ -30,7 +30,7 @@
 - **Completo**: capturas, imágenes fijadas, flechas, texto, mosaico, foco, lupa: no falta nada
 - **Medir**: una regla de pantalla mide la distancia, el tamaño y el ángulo entre dos puntos; Mayús ajusta a 0°/45°/90°, Alt mide desde el centro e Intro copia la lectura; la regla de borde mantiene marcas en el borde superior e izquierdo, con una cruz fina que sigue el ratón, un cuadro de coordenadas y una lupa de píxeles al detenerse
 - **Reconocimiento de texto**: lee el texto de una captura, tablas incluidas; un módulo opcional que funciona por completo en tu equipo
-- **Capturas con desplazamiento**: desplaza la página manualmente y se va uniendo sobre la marcha
+- **Capturas con desplazamiento**: desplázate hacia abajo para ampliar la captura y hacia arriba para recortar la parte inferior
 - **Grabación**: selecciona una zona y pulsa Ctrl+Shift+R para MP4 (H.264) o Ctrl+Shift+G (el botón GIF a la izquierda de Grabar) para GIF, con pausa y reanudación; el menú de la bandeja, o un atajo que pongas en la pestaña Atajos de los ajustes, empieza a grabar en cuanto eliges la zona
 - **Limpio**: sin anuncios, de código abierto, sin archivos de registro, sin recopilar datos
 - **Multilingüe**: 8 idiomas; sigue el de Windows salvo que elijas otro
