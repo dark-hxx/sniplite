@@ -24,7 +24,7 @@ sniplite 面向 Windows 10/11 x64，使用 C11 和 x86-64 汇编，直接调用 
 | 扩展工具 | `scroll.c`：滚动拼接长截图；`ruler.c` / `ruler_win.c`：测量、边缘刻度尺和十字线 |
 | OCR | `ocr.c`：本地推理；`ocr_ui.c`：交互；`ocr_table.c`：表格输出；`ocr_get.c`：模块下载、校验和解包；`ort.h`：所需 ONNX Runtime C 接口声明 |
 | 录屏 | `rec.c`：区域准备、倒计时及控制界面；`rec_av.c`：DXGI/GDI 捕获、MP4/GIF 编码、可选 WASAPI 音频及光标/点击效果 |
-| 配置与语言 | `config.c` / `config.h`：INI 配置；`settings.c`：首选项；`lang.c` / `lang.h` / `lang.inc` / `lang_text.h`：八语言文案及 C、汇编访问接口 |
+| 配置与语言 | `config.c` / `config.h`：INI 配置；`settings.c`：首选项行为，`preferences_pages.inc` / `preferences_style.inc`：九页布局与主题绘制，`ripple.c` / `ripple.h`：按钮动画；`lang.c` / `lang.h` / `lang.inc` / `lang_text.h`：八语言文案及 C、汇编访问接口 |
 | 公共基础 | `common.h` / `util.c`：内存、字符串、参数、几何、图像及系统工具；`crt.c`：程序实际需要的少量 C 库函数实现 |
 | 安装与更新 | `setup.c`、`install.h`、`update.c`、`uninstall.c`；资源定义在 `res/` |
 
@@ -93,11 +93,16 @@ sniplite 面向 Windows 10/11 x64，使用 C11 和 x86-64 汇编，直接调用 
 # 修改录屏捕获、GDI 回退或资源释放后执行；会录制短桌面片段到 build/。
 .\tools\check_rec_fallback.ps1
 
+# 首选项布局、设置保存与托盘菜单/录制控制；隔离配置，不操作正在运行的用户实例。
+.\tools\check_preferences.ps1
+.\tools\check_tray.ps1
+
 # 交付前检查空白错误；已有工作区改动需与本次改动分别审阅。
 git diff --check
 ```
 
 - 当前没有覆盖所有模块的统一测试入口。`tools/check_rec_fallback.ps1` 是已跟踪的录屏检查，不代表全部功能验证。
+- 首选项检查覆盖八种语言、明暗主题、安装/便携模式、多种页宽及保存失败；托盘检查覆盖菜单结构和录制控制消息，均不采集桌面。构建后的 `build/preferences-check/check.exe --render` 可输出自身窗口的 BMP 到同目录，`--preview` 可打开隔离的首选项预览。实际多显示器 DPI 切换仍需人工验证。
 - `tests/` 当前被 `.gitignore` 忽略，是本地历史检查目录；不能依赖其中的脚本在干净检出时存在。需要长期维护的回归检查放入已跟踪的目录（如 `tools/`）；若要改为正式测试目录，应显式调整忽略规则及构建入口。
 - 截图或绘图改动按影响检查框选、标注、撤销重做、复制/保存/贴图、DXGI/GDI、多显示器及 DPI；文案改动检查语言切换和布局；录屏改动检查格式、暂停恢复、停止保存及受影响的音频/光标开关。
 - 修改资源生命周期时，按实际获取顺序处理失败和取消，配对释放已取得的资源，遵守 `Img`、剪贴板及接口的所有权约定。

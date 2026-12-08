@@ -25,7 +25,7 @@
 ## Features
 
 - **Fast**: press F1 and the screenshot is there, sooner than in 99% of screenshot tools
-- **Light**: about 360 KB, nothing else to install; the capture and drawing core is written in assembly
+- **Light**: about 460 KB, nothing else to install; the capture and drawing core is written in assembly
 - **Pins**: pin a screenshot on top of every other window, so it stays in view while you work
 - **Complete**: screenshots, pins, arrows, text, mosaic, spotlight, magnifier: it is all there
 - **Measure**: a screen ruler measures the distance, size and angle between two points; Shift snaps to 0°/45°/90°, Alt measures from the centre, Enter copies the readout; an edge ruler keeps ticks along the top and left edges, and a crosshair follows the mouse with a coordinate box when it stops and a pixel loupe — the two run and switch independently in the tray menu
@@ -132,7 +132,7 @@ Ctrl+S opens the save dialog in the folder you last saved to; the first time, or
 
 **What if the hotkeys get in the way of a game?**
 
-On the Hotkeys page of Settings, tick "Leave the hotkeys to full-screen apps (like games)": while a program that fills its screen is in front, sniplite lets go of its hotkeys and the keys reach that program; they come back when you switch away. Programs that do not run full screen can be added under "Leave the hotkeys to": click Manage, then New to type a file name such as `game.exe`, or Browse to pick the program. Or choose Disable hotkeys in the tray menu: every hotkey is let go until you choose it again.
+On the Hotkeys page of Settings, tick "Leave the hotkeys to full-screen apps (like games)": while a program that fills its screen is in front, sniplite lets go of its hotkeys and the keys reach that program; they come back when you switch away. Programs that do not run full screen can be added under "Leave the hotkeys to": enter file names such as `game.exe`, separate multiple programs with `|`, then click Apply. Or choose Disable hotkeys in the tray menu: every hotkey is let go until you choose it again.
 
 **How much memory does it use?**
 
@@ -164,7 +164,7 @@ Yes. Run `sniplite help` to see it.
 
 ## Settings
 
-<img src="../pics/ui/en.png" alt="The six pages of the settings, the shortcut list and the installer">
+Settings now has a sidebar with nine pages: General, Capture, Pins, Recording, Color picker, OCR, Hotkeys, Update and About. Light, dark and system themes apply to the window. Recording settings include MP4/GIF, frame rate, audio, countdown, cursor and click highlights. The tray menu shows a Pins submenu only when pins exist, and pause/resume/stop actions during recording. Ruler, edge ruler and crosshair controls share the ruler submenu; Update and About are in Settings. Use `sniplite settings record` to open Recording directly; `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `update` and `about` also work.
 
 ## Build it yourself
 

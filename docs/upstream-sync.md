@@ -89,8 +89,9 @@ batch does not change the configuration schema, shortcuts or product version.
   navigation: evaluate separately against the local editor and icon changes.
 - Upstream MP4/WMV recorder and recording configuration: retain local GIF/audio
   features; evaluate additional quality or format options separately.
-- INI, preferences, installer, updater and NSIS build changes: a separate migration
-  with configuration and packaging compatibility checks.
+- INI, installer, updater and NSIS build changes: a separate migration with
+  configuration and packaging compatibility checks. Preferences presentation is
+  selectively integrated in Batch 3 below; the configuration migration remains deferred.
 - Ruler removal and changed defaults: retain the fork's existing behavior.
 - Shape fill/color sampling: already present locally; do not duplicate the patch.
 
@@ -157,3 +158,70 @@ Validation:
 The deterministic provider checks and native fixture do not establish detection
 quality in every browser or third-party UIA provider. Those applications still
 need interactive coverage as part of release acceptance.
+
+## Batch 3: preferences and notification-area menu
+
+- Local baseline: `7760016`.
+- Integration branch: `sync/upstream-ui-20261208`.
+- Upstream presentation series, adapted through
+  `e28a57edba2dd733634391713af592a3f754258a`:
+  - `6f0913289cb104d29145e1ffd0709d82245e5124`
+  - `04d8c06b9ca1467eeeccf951427d4b3324bdb7b6`
+  - `6fd64fac7b51fa5e6cfa34f7e10c93f89b7bafe8`
+  - `e28a57edba2dd733634391713af592a3f754258a`
+
+Port the sidebar, nine feature pages, light/dark/system palette, native themed
+controls, button feedback, lazy page creation, scrolling and DPI-aware flow
+layout. `preferences_style.inc` and `preferences_pages.inc` hold presentation;
+`ripple.c`/`ripple.h` implement the preferences-only animation. Keep the fork's
+existing configuration schema, installer/updater, OCR lifecycle, shortcut
+recording semantics and fixed built-in shortcut list. Place dynamic control IDs
+in `res/resource.h`. The language and theme controls remain in General; theme
+changes now also repaint the preferences window.
+
+Adapt Recording to the local MP4/GIF engine: frame rate, audio source, countdown,
+cursor and click effects are editable, and GIF disables audio selection without
+discarding the MP4 audio preference. Capture and recording folders can be edited
+or browsed; recording can follow the capture folder. Preserve changes made by a
+recording/pin/picker helper while preferences is open, and restore the last saved
+values if writing the INI fails. Settings CLI page routing also accepts
+`capture`, `pin`, `record` and `picker`.
+
+The tray menu groups existing pins into a submenu, offers pause/resume/stop only
+after recording starts, and leaves Update/About in Settings. Keep all three local
+ruler actions in a ruler submenu with independent edge/crosshair checkmarks.
+The menu reads the local recorder's state through a bounded message query;
+while open, a temporary timer dismisses stale recording actions. Explicit pause
+and resume commands are idempotent and use the existing recording toolbar paths.
+The existing stop hotkey and pause-toggle messages retain their behavior.
+
+No version bump, tag, release, configuration relocation, configurable overlay
+bindings, WMV encoder, upstream installer migration or ruler removal is included.
+The local overlay, Lucide icons, GIF/audio capture, editing and measuring features
+are retained. User documentation is updated in all eight languages.
+
+Validation:
+
+- Full `build.bat` succeeded for the application, CLI and installer with the
+  existing no-CRT flags. Outputs: 471,040 / 43,520 / 565,760 bytes respectively.
+- CLI `help` and `version` returned zero; the application imports only Windows
+  system DLLs (`dwmapi`, `GDI32`, `IMM32`, `KERNEL32`, `USER32`). `git diff --check`
+  passed.
+- `tools/check_preferences.ps1`: 3,505 checks, zero failures. Real native controls
+  exercise eight languages, light/dark themes, portable/installed layouts, nine
+  pages and three page widths, recording settings, folder validation, external
+  helper changes, page reset, scrolling and failed settings/language saves. The
+  fixture disconnects daemon lookup and keeps its INI under
+  `build/preferences-check/`; file picker/shortcut COM operations are stubbed.
+- `tools/check_tray.ps1`: 135 checks, zero failures. Real native menus cover
+  pin visibility, ruler checkmarks, hotkey labels, disabled hotkeys and recorder
+  state. Actual recorder message handling verifies pause/resume idempotence,
+  stop/save signaling and ignoring stale stop actions during preparation.
+- Visually inspected native-window renders of General, Recording and Hotkeys in
+  light/dark themes. Renders come from the isolated fixture's `--render` mode.
+
+The Windows computer-use service was unavailable (native pipe not found), so
+visual QA used fixture-owned window rendering. Real notification-area mouse
+interaction, screen-reader behavior and moving the window between monitors with
+different DPI still need interactive release acceptance. These checks do not
+record the desktop, change the clipboard or modify the running user's settings.

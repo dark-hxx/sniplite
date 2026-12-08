@@ -1088,6 +1088,16 @@ static LRESULT CALLBACK bar_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     case REC_WM_PAUSE:
         rec_pause_toggle();
         return 0;
+    case REC_WM_STATE:
+        return R.state == ST_RECORDING && R.started_set ? (R.paused ? REC_ON_PAUSE : REC_ON) : REC_IDLE;
+    case REC_WM_CONTROL:
+        if (R.state == ST_RECORDING && R.started_set) {
+            if (wp == REC_CTL_END)
+                rec_stop_click();
+            else if ((wp == REC_CTL_PAUSE && !R.paused) || (wp == REC_CTL_RESUME && R.paused))
+                rec_pause_toggle();
+        }
+        return 0;
     case REC_WM_STOP:
         rec_stop_click();
         return 0;

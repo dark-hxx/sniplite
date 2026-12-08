@@ -8,6 +8,10 @@
 #define REC_CLASS L"sniplite.recorder"
 #define REC_WM_PAUSE (WM_APP + 30)
 #define REC_WM_STOP  (WM_APP + 31)
+#define REC_WM_STATE (WM_APP + 32)
+#define REC_WM_CONTROL (WM_APP + 33)
+enum { REC_IDLE, REC_ON, REC_ON_PAUSE };
+enum { REC_CTL_PAUSE, REC_CTL_RESUME, REC_CTL_END };
 
 typedef struct {
     RECT region;

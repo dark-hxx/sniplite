@@ -25,7 +25,7 @@
 ## Points forts
 
 - **Rapide** : appuyez sur F1 et la capture est là, plus vite qu'avec 99 % des outils de capture
-- **Léger** : environ 360 Ko, rien d'autre à installer ; le cœur de la capture et du dessin est écrit en assembleur
+- **Léger** : environ 460 Ko, rien d'autre à installer ; le cœur de la capture et du dessin est écrit en assembleur
 - **Épingles** : épinglez une capture au-dessus de toutes les fenêtres pour la garder sous les yeux pendant que vous travaillez
 - **Complet** : captures, épingles, flèches, texte, mosaïque, projecteur, loupe : tout y est
 - **Mesurer** : une règle d'écran mesure la distance, la taille et l'angle entre deux points ; Maj accroche à 0°/45°/90°, Alt mesure depuis le centre et Entrée copie le relevé ; la règle de bord garde des graduations en haut et à gauche de l'écran, avec un fin réticule qui suit la souris, un cadre de coordonnées et une loupe de pixels à l'arrêt
@@ -126,7 +126,7 @@ Ctrl+S ouvre la fenêtre d'enregistrement dans le dernier dossier utilisé ; la 
 
 **Et si les raccourcis gênent un jeu ?**
 
-Dans l'onglet Raccourcis des préférences, cochez « Laisser les raccourcis aux applis plein écran (jeux…) » : tant qu'un programme qui occupe tout l'écran est au premier plan, sniplite libère ses raccourcis et les touches vont à ce programme ; il les reprend quand vous passez à autre chose. Les programmes qui ne tournent pas en plein écran peuvent être ajoutés sous « Laisser les raccourcis à » : cliquez sur « Gérer », puis sur « Nouveau » pour taper un nom de fichier comme `game.exe`, ou sur « Parcourir » pour choisir le programme. Vous pouvez aussi choisir « Désactiver les raccourcis » dans le menu de la zone de notification : tous les raccourcis sont libérés jusqu'à ce que vous le choisissiez de nouveau.
+Dans l'onglet Raccourcis des préférences, cochez « Laisser les raccourcis aux applis plein écran (jeux…) » : tant qu'un programme qui occupe tout l'écran est au premier plan, sniplite libère ses raccourcis et les touches vont à ce programme ; il les reprend quand vous passez à autre chose. Les programmes qui ne tournent pas en plein écran peuvent être ajoutés sous « Laisser les raccourcis à » : saisissez les noms de fichiers, par exemple `game.exe`, séparés par `|`, puis cliquez sur « Appliquer ». Vous pouvez aussi choisir « Désactiver les raccourcis » dans le menu de la zone de notification : tous les raccourcis sont libérés jusqu'à ce que vous le choisissiez de nouveau.
 
 **Combien de mémoire utilise-t-il ?**
 
@@ -158,7 +158,7 @@ Oui. Lancez `sniplite help` pour la découvrir.
 
 ## Préférences
 
-<img src="../pics/ui/fr.png" alt="Les six onglets des préférences, la liste des raccourcis et l'installeur">
+Les préférences proposent neuf pages dans une barre latérale : Général, Capture, Épingles, Enregistrement, Pipette, OCR, Raccourcis, Mise à jour et À propos. La fenêtre suit le thème clair, sombre ou système. La page Enregistrement règle MP4/GIF, la fréquence d’images, le son, le compte à rebours, le curseur et les clics. Le menu de notification affiche les épingles uniquement lorsqu’il y en a, et permet de suspendre, reprendre ou arrêter un enregistrement. La règle, les graduations et le réticule sont regroupés dans le sous-menu de la règle. Mise à jour et À propos se trouvent dans les préférences. `sniplite settings record` ouvre directement la page Enregistrement ; `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `update` et `about` sont aussi acceptés.
 
 ## Le compiler soi-même
 

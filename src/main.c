@@ -1991,10 +1991,22 @@ enum {
     TM_DISABLE_HK,
     TM_SETTINGS,
     TM_HELP,
-    TM_UPDATE,
-    TM_ABOUT,
-    TM_EXIT
+    TM_EXIT,
+    TM_REC_PAUSE,
+    TM_REC_RESUME,
+    TM_REC_END
 };
+
+#define TIMER_TRAY_RECORD 8
+static int tray_menu_rec_state = -1;
+
+static int tray_rec_state(HWND recorder)
+{
+    DWORD_PTR state = REC_IDLE;
+    if (recorder)
+        SendMessageTimeoutW(recorder, REC_WM_STATE, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, &state);
+    return (int)state;
+}
 
 static void menu_item(HMENU m, UINT id, const WCHAR *text, int hk, bool enabled)
 {
@@ -2014,33 +2026,67 @@ static __attribute__((noinline)) void menu_edge_items(HMENU m)
     AppendMenuW(m, MF_STRING | (edge_ruler_cross_visible() ? MF_CHECKED : 0), TM_EDGE_CROSS, T(SC_EDGE_CROSS));
 }
 
-static void tray_menu(POINT at)
+static HMENU tray_build_menu(HWND *recorder_out, int *state_out)
 {
     HMENU m = CreatePopupMenu();
-    bool pins = pin_count() > 0;
+    if (!m)
+        return NULL;
     menu_item(m, TM_CAPTURE, T(M_CAPTURE), HK_CAPTURE, true);
     menu_item(m, TM_PIN, T(M_PIN), HK_PIN, true);
     menu_item(m, TM_PICK, T(SC_PICKER), HK_PICK, true);
     menu_item(m, TM_RECORD, T(SC_REC), HK_RECORD, !g_rec_busy);
-    menu_item(m, TM_RULER, T(SC_RULER), 0, true);
-    menu_edge_items(m);
-    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    menu_item(m, TM_TOGGLE, pins && !pin_any_visible() ? T(M_SHOW_PINS) : T(M_HIDE_PINS), HK_TOGGLE, pins);
-    menu_item(m, TM_CLOSE_PINS, T(M_CLOSE_PINS), 0, pins);
-    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING | (D.hk_disabled ? MF_CHECKED : 0), TM_DISABLE_HK, T(M_DISABLE_HK));
+    HWND recorder = g_rec_busy ? FindWindowW(REC_CLASS, NULL) : NULL;
+    int state = tray_rec_state(recorder);
+    *recorder_out = recorder;
+    *state_out = state;
+    if (state != REC_IDLE) {
+        bool paused = state == REC_ON_PAUSE;
+        menu_item(m, paused ? TM_REC_RESUME : TM_REC_PAUSE, paused ? T(REC_TRAY_RESUME) : T(REC_TRAY_PAUSE), 0, true);
+        menu_item(m, TM_REC_END, T(REC_TRAY_END), 0, true);
+    }
+    HMENU rulers = CreatePopupMenu();
+    if (rulers) {
+        menu_item(rulers, TM_RULER, T(SC_RULER), 0, true);
+        menu_edge_items(rulers);
+        if (!AppendMenuW(m, MF_POPUP, (UINT_PTR)rulers, T(SC_RULER)))
+            DestroyMenu(rulers);
+    }
+    if (pin_count()) {
+        HMENU pins = CreatePopupMenu();
+        if (pins) {
+            menu_item(pins, TM_TOGGLE, pin_any_visible() ? T(M_HIDE_PINS) : T(M_SHOW_PINS), HK_TOGGLE, true);
+            menu_item(pins, TM_CLOSE_PINS, T(M_CLOSE_PINS), 0, true);
+            if (!AppendMenuW(m, MF_POPUP, (UINT_PTR)pins, T(TRAY_PINS)))
+                DestroyMenu(pins);
+        }
+    }
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     menu_item(m, TM_SETTINGS, T(M_SETTINGS), 0, true);
     menu_item(m, TM_HELP, T(M_HELP), 0, true);
-    menu_item(m, TM_UPDATE, T(M_UPDATE), 0, true);
-    menu_item(m, TM_ABOUT, T(M_ABOUT), 0, true);
+    AppendMenuW(m, MF_STRING | (D.hk_disabled ? MF_CHECKED : 0), TM_DISABLE_HK, T(M_DISABLE_HK));
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     menu_item(m, TM_EXIT, T(M_EXIT), 0, true);
     SetMenuDefaultItem(m, TM_CAPTURE, FALSE); /* bold: what a left click does */
+    return m;
+}
+
+static void tray_menu(POINT at)
+{
+    if (tray_menu_rec_state != -1)
+        return;
+    HWND recorder = NULL;
+    int state = REC_IDLE;
+    HMENU m = tray_build_menu(&recorder, &state);
+    if (!m)
+        return;
     SetForegroundWindow(D.hwnd);              /* so the menu closes when clicking elsewhere */
     UINT align = GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN;
+    tray_menu_rec_state = state;
+    SetTimer(D.hwnd, TIMER_TRAY_RECORD, 150, NULL);
     int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | align | TPM_BOTTOMALIGN, at.x, at.y,
                              0, D.hwnd, NULL);
+    KillTimer(D.hwnd, TIMER_TRAY_RECORD);
+    tray_menu_rec_state = -1;
     PostMessageW(D.hwnd, WM_NULL, 0, 0);
     DestroyMenu(m);
     switch (cmd) {
@@ -2057,6 +2103,13 @@ static void tray_menu(POINT at)
     case TM_RECORD:
         if (!ov_active() && !g_rec_busy)
             ov_begin_record();
+        break;
+    case TM_REC_PAUSE:
+    case TM_REC_RESUME:
+    case TM_REC_END:
+        if (recorder && recorder == FindWindowW(REC_CLASS, NULL) && tray_rec_state(recorder) != REC_IDLE)
+            PostMessageW(recorder, REC_WM_CONTROL,
+                         cmd == TM_REC_END ? REC_CTL_END : cmd == TM_REC_PAUSE ? REC_CTL_PAUSE : REC_CTL_RESUME, 0);
         break;
     case TM_RULER:
         if (!ov_active())
@@ -2084,14 +2137,8 @@ static void tray_menu(POINT at)
     case TM_SETTINGS:
         settings_open(NULL);
         break;
-    case TM_UPDATE:
-        settings_open(L"update");
-        break;
     case TM_HELP:
         run_helper(L" --shortcuts", false);
-        break;
-    case TM_ABOUT:
-        settings_open(L"about");
         break;
     case TM_EXIT:
         PostMessageW(D.hwnd, WM_CLOSE, 0, 0);
@@ -2152,6 +2199,12 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_TIMER:
+        if (wp == TIMER_TRAY_RECORD) {
+            HWND recorder = g_rec_busy ? FindWindowW(REC_CLASS, NULL) : NULL;
+            if (tray_menu_rec_state != -1 && tray_rec_state(recorder) != tray_menu_rec_state)
+                EndMenu();
+            return 0;
+        }
         if (wp == TIMER_MENU_CAPTURE) {
             KillTimer(h, TIMER_MENU_CAPTURE);
             if (!ov_active())

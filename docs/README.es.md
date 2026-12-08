@@ -25,7 +25,7 @@
 ## Características
 
 - **Rápido**: pulsa F1 y la captura está ahí, antes que en el 99 % de las herramientas de captura
-- **Ligero**: unos 360 KB, sin nada más que instalar; el núcleo de captura y dibujo está escrito en ensamblador
+- **Ligero**: unos 460 KB, sin nada más que instalar; el núcleo de captura y dibujo está escrito en ensamblador
 - **Fijar**: fija una captura por encima de todas las ventanas para tenerla a la vista mientras trabajas
 - **Completo**: capturas, imágenes fijadas, flechas, texto, mosaico, foco, lupa: no falta nada
 - **Medir**: una regla de pantalla mide la distancia, el tamaño y el ángulo entre dos puntos; Mayús ajusta a 0°/45°/90°, Alt mide desde el centro e Intro copia la lectura; la regla de borde mantiene marcas en el borde superior e izquierdo, con una cruz fina que sigue el ratón, un cuadro de coordenadas y una lupa de píxeles al detenerse
@@ -126,7 +126,7 @@ Ctrl+S abre el cuadro de diálogo de guardar en la última carpeta que usaste; l
 
 **¿Y si los atajos molestan en un juego?**
 
-En la pestaña Atajos de los ajustes, marca «Ceder los atajos en pantalla completa (juegos, etc.)»: mientras un programa que ocupa toda la pantalla está en primer plano, sniplite libera sus atajos y las teclas le llegan a ese programa; los recupera cuando cambias a otra cosa. Los programas que no se ejecutan a pantalla completa se pueden añadir en «Ceder los atajos a»: haz clic en «Gestionar» y luego en «Nuevo» para escribir un nombre de archivo como `game.exe`, o en «Examinar» para elegir el programa. O elige «Desactivar atajos» en el menú de la bandeja: se liberan todos los atajos hasta que vuelvas a elegirlo.
+En la pestaña Atajos de los ajustes, marca «Ceder los atajos en pantalla completa (juegos, etc.)»: mientras un programa que ocupa toda la pantalla está en primer plano, sniplite libera sus atajos y las teclas le llegan a ese programa; los recupera cuando cambias a otra cosa. Los programas que no se ejecutan a pantalla completa se pueden añadir en «Ceder los atajos a»: escribe nombres de archivo como `game.exe`, separa varios programas con `|` y pulsa «Aplicar». O elige «Desactivar atajos» en el menú de la bandeja: se liberan todos los atajos hasta que vuelvas a elegirlo.
 
 **¿Cuánta memoria usa?**
 
@@ -158,7 +158,7 @@ Sí. Ejecuta `sniplite help` para ver los comandos.
 
 ## Ajustes
 
-<img src="../pics/ui/es.png" alt="Las seis pestañas de los ajustes, la lista de atajos y el instalador">
+Los ajustes tienen nueve páginas en una barra lateral: General, Captura, Imágenes fijadas, Grabación, Cuentagotas, OCR, Atajos, Actualización y Acerca de. La ventana admite temas claro, oscuro y del sistema. Grabación permite configurar MP4/GIF, fotogramas por segundo, audio, cuenta atrás, cursor y resaltado de clics. El menú de la bandeja muestra el submenú de imágenes fijadas solo cuando existen, y permite pausar, reanudar o detener una grabación. La regla, las escalas de los bordes y la retícula están en el submenú de la regla; Actualización y Acerca de están en los ajustes. `sniplite settings record` abre Grabación directamente; también admite `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `update` y `about`.
 
 ## Compilarlo tú mismo
 

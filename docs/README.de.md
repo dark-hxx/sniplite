@@ -25,7 +25,7 @@
 ## Merkmale
 
 - **Schnell**: F1 drücken, und der Screenshot ist da, schneller als bei 99 % der Screenshot-Programme
-- **Schlank**: etwa 360 KB, nichts weiter zu installieren; der Kern für Aufnahme und Zeichnen ist in Assembler geschrieben
+- **Schlank**: etwa 460 KB, nichts weiter zu installieren; der Kern für Aufnahme und Zeichnen ist in Assembler geschrieben
 - **Pins**: einen Screenshot über allen Fenstern anheften, damit er beim Arbeiten im Blick bleibt
 - **Komplett**: Screenshots, Pins, Pfeile, Text, Verpixeln, Spotlight, Lupe, alles dabei
 - **Messen**: Ein Bildschirmlinieal misst Abstand, Größe und Winkel zwischen zwei Punkten; Umschalt rastet auf 0°/45°/90° ein, Alt misst von der Mitte aus, Enter kopiert den Messwert; das Randlineal zeigt dauerhaft Skalen am oberen und linken Bildschirmrand, ein dünnes Fadenkreuz folgt der Maus und zeigt beim Anhalten die Koordinaten samt Pixel-Lupe
@@ -126,7 +126,7 @@ Ctrl+S öffnet den Speichern-Dialog in dem Ordner, in dem Sie zuletzt gespeicher
 
 **Und wenn die Tastenkürzel ein Spiel stören?**
 
-In den Einstellungen auf der Seite Tasten „Vollbild-Apps (z. B. Spielen) die Tastenkürzel überlassen“ ankreuzen: Solange ein Programm, das den ganzen Bildschirm füllt, im Vordergrund ist, gibt sniplite seine Tastenkürzel frei, und die Tasten gehen an dieses Programm; wechseln Sie zu einem anderen Fenster, holt es sie zurück. Programme, die nicht im Vollbild laufen, lassen sich unter „Tastenkürzel überlassen“ hinzufügen: auf „Verwalten“ klicken, dann mit „Neu“ einen Dateinamen wie `game.exe` eintragen oder mit „Durchsuchen“ das Programm auswählen. Oder im Tray-Menü „Tastenkürzel deaktivieren“ wählen: alle Tastenkürzel sind frei, bis Sie es noch einmal wählen.
+In den Einstellungen auf der Seite Tasten „Vollbild-Apps (z. B. Spielen) die Tastenkürzel überlassen“ ankreuzen: Solange ein Programm, das den ganzen Bildschirm füllt, im Vordergrund ist, gibt sniplite seine Tastenkürzel frei, und die Tasten gehen an dieses Programm; wechseln Sie zu einem anderen Fenster, holt es sie zurück. Programme, die nicht im Vollbild laufen, lassen sich unter „Tastenkürzel überlassen“ hinzufügen: Dateinamen wie `game.exe` eingeben, mehrere Programme durch `|` trennen und auf „Übernehmen“ klicken. Oder im Tray-Menü „Tastenkürzel deaktivieren“ wählen: alle Tastenkürzel sind frei, bis Sie es noch einmal wählen.
 
 **Wie viel Speicher braucht es?**
 
@@ -158,7 +158,7 @@ Ja. `sniplite help` zeigt alle Befehle.
 
 ## Einstellungen
 
-<img src="../pics/ui/de.png" alt="Die sechs Seiten der Einstellungen, die Liste der Tastenkürzel und der Installer">
+Die Einstellungen haben neun Seiten in einer Seitenleiste: Allgemein, Aufnahme, Pins, Videoaufnahme, Farbpipette, OCR, Tastenkürzel, Update und Über. Das Fenster unterstützt ein helles, dunkles oder systemgesteuertes Design. Die Aufnahmeseite bietet MP4/GIF, Bildrate, Audio, Countdown, Mauszeiger und Klickmarkierungen. Das Tray-Menü zeigt das Pin-Untermenü nur bei vorhandenen Pins und bietet während der Aufnahme Pause, Fortsetzen und Beenden. Lineal, Randlineal und Fadenkreuz liegen im Lineal-Untermenü; Update und Über in den Einstellungen. `sniplite settings record` öffnet die Aufnahmeseite direkt; auch `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `update` und `about` werden unterstützt.
 
 ## Selbst bauen
 
