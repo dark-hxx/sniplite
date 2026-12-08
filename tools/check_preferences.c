@@ -53,6 +53,57 @@ static void click(int page, int id)
     SendDlgItemMessageW(S.page[page], id, BM_CLICK, 0, 0);
 }
 
+static void check_toolbar(void)
+{
+    select_page(PG_CAPTURE);
+    HWND page = S.page[PG_CAPTURE], list = GetDlgItem(page, PREF_TOOL_PICK);
+    check(SendMessageW(list, CB_GETCOUNT, 0, 0) == T_LAST, "Annotation list is incomplete");
+    choose(PG_CAPTURE, PREF_TOOL_PICK, 1); /* ellipse */
+    click(PG_CAPTURE, PREF_TOOL_ENABLED);
+    click(PG_CAPTURE, PREF_TOOL_UP);
+    Config disk;
+    config_load(&disk);
+    check(disk.toolbar.order[0] == T_ELLIPSE && disk.toolbar.order[1] == T_RECT &&
+          !(disk.toolbar.enabled & (1u << T_ELLIPSE)), "Disabled tool lost its order or enabled state on disk");
+    check(!IsWindowEnabled(GetDlgItem(page, PREF_TOOL_UP)) && SendMessageW(list, CB_GETCURSEL, 0, 0) == 0 &&
+          IsDlgButtonChecked(page, PREF_TOOL_ENABLED) == BST_UNCHECKED, "Selection did not follow the moved tool");
+    choose(PG_CAPTURE, PREF_TOOL_PICK, T_LAST - 1);
+    check(!IsWindowEnabled(GetDlgItem(page, PREF_TOOL_DOWN)), "Last tool can move past the list");
+    for (int i = 1; i < T_LAST; i++) {
+        choose(PG_CAPTURE, PREF_TOOL_PICK, i);
+        click(PG_CAPTURE, PREF_TOOL_ENABLED);
+    }
+    config_load(&disk);
+    check(!disk.toolbar.enabled, "All annotation tools can be disabled");
+    choose(PG_CAPTURE, PREF_TOOL_PICK, 0);
+    click(PG_CAPTURE, PREF_TOOL_ENABLED);
+    click(PG_CAPTURE, PREF_TOOL_DOWN);
+    config_load(&disk);
+    check(disk.toolbar.enabled == (1u << T_ELLIPSE) && disk.toolbar.order[1] == T_ELLIPSE,
+          "Re-enabling or moving a tool changed another tool");
+    click(PG_CAPTURE, IDC_DEFAULTS);
+    ToolbarLayout restored = S.cfg.toolbar;
+    config_load(&disk);
+    unsigned all = (1u << T_COUNT) - 2;
+    bool ordered = true;
+    for (int i = 0; i < T_LAST; i++)
+        ordered = ordered && disk.toolbar.order[i] == i + T_RECT;
+    check(ordered && disk.toolbar.enabled == all && restored.enabled == all, "Capture reset missed toolbar defaults");
+
+    WCHAR path[MAX_PATH];
+    config_path(path, COUNTOF(path));
+    WritePrivateProfileStringW(L"sniplite", L"toolbar_tools", NULL, path);
+    config_load(&disk);
+    check(disk.toolbar.enabled == restored.enabled && !memcmp(disk.toolbar.order, restored.order, sizeof restored.order),
+          "Legacy INI changed the default toolbar");
+    WritePrivateProfileStringW(L"sniplite", L"toolbar_tools", L"-pen,unknown,ellipse,pen", path);
+    config_load(&disk);
+    check(disk.toolbar.order[0] == T_PEN && disk.toolbar.order[1] == T_ELLIPSE &&
+          disk.toolbar.order[2] == T_RECT && disk.toolbar.order[T_LAST - 1] == T_LENS &&
+          disk.toolbar.enabled == (all & ~(1u << T_PEN)), "Partial or repeated toolbar entries corrupted the order");
+    config_save(&S.cfg);
+}
+
 static void check_layout(int page, int width)
 {
     int height = compose_page(page, width, false);
@@ -210,6 +261,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
     config_save(&S.cfg);
     HWND window = lang_dialog_create(inst, IDD_SETTINGS, NULL, main_proc);
     KillTimer(window, PREF_PREPARE_TIMER);
+    check_toolbar();
     choose(PG_RECORD, PREF_REC_FORMAT, REC_FMT_GIF);
     check(!IsWindowEnabled(GetDlgItem(S.page[PG_RECORD], PREF_AUDIO)), "GIF must disable audio selection");
     choose(PG_RECORD, PREF_FPS, 3);
@@ -260,6 +312,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
     config_path(ini, COUNTOF(ini));
     HANDLE locked = CreateFileW(ini, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     check(locked != INVALID_HANDLE_VALUE, "Could not lock the test INI for save-failure checks");
+    choose(PG_CAPTURE, PREF_TOOL_PICK, 1);
+    click(PG_CAPTURE, PREF_TOOL_ENABLED);
+    pump();
+    check((S.cfg.toolbar.enabled & (1u << T_ELLIPSE)) != 0, "Failed save disabled an annotation tool");
+    choose(PG_CAPTURE, PREF_TOOL_PICK, 1);
+    check(IsDlgButtonChecked(S.page[PG_CAPTURE], PREF_TOOL_ENABLED) == BST_CHECKED,
+          "Failed save did not restore the toolbar switch");
     choose(PG_GENERAL, IDC_THEME, THEME_LIGHT);
     pump();
     check(S.cfg.theme == THEME_DARK && S.saved.theme == THEME_DARK,

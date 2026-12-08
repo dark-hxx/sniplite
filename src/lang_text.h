@@ -1234,6 +1234,22 @@ X(P_FORMAT, "复制格式", "複製格式", "Copy format", "コピー形式", "�
 X(P_FPS, "帧率", "影格率", "Frame rate", "フレームレート", "프레임 속도", "Fréquence d’images", "Bildrate", "Fotogramas por segundo")
 X(P_GITHUB, "在 GitHub 查看项目", "在 GitHub 檢視專案", "View on GitHub", "GitHub で見る", "GitHub에서 보기", "Voir sur GitHub", "Auf GitHub ansehen", "Ver en GitHub")
 X(P_GLOBAL, "全局快捷键", "全域快速鍵", "Global shortcuts", "グローバルショートカット", "전역 단축키", "Raccourcis globaux", "Globale Tastenkürzel", "Atajos globales")
+X(P_TOOLBAR, "标注工具栏", "標註工具列", "Annotation toolbar", "注釈ツールバー", "주석 도구 모음",
+  "Barre d’annotation", "Anmerkungsleiste", "Barra de anotaciones")
+X(P_TOOLBAR_HINT, "按列表顺序显示工具。快捷键跟随工具，关闭工具也会停用其快捷键。更改从下次截图生效。",
+  "依清單順序顯示工具。快速鍵跟隨工具，關閉工具也會停用其快速鍵。變更從下次截圖生效。",
+  "Tools appear in list order. Each keeps its shortcut. Turning a tool off also disables its shortcut. Changes apply on the next capture.",
+  "ツールはリスト順に表示されます。順番を変えてもショートカットは変わりません。ツールをオフにするとショートカットも無効になります。次の撮影から適用されます。",
+  "도구는 목록 순서대로 표시됩니다. 순서를 바꿔도 단축키는 유지되며 도구를 끄면 단축키도 꺼집니다. 다음 캡처부터 적용됩니다.",
+  "Les outils suivent l’ordre de la liste et conservent leurs raccourcis. Désactiver un outil désactive aussi son raccourci. Les changements s’appliquent à la prochaine capture.",
+  "Die Werkzeuge folgen der Listenreihenfolge und behalten ihre Tastenkürzel. Beim Ausschalten eines Werkzeugs wird auch sein Tastenkürzel deaktiviert. Änderungen gelten ab der nächsten Aufnahme.",
+  "Las herramientas siguen el orden de la lista y conservan sus atajos. Al desactivar una herramienta también se desactiva su atajo. Los cambios se aplican en la próxima captura.")
+X(P_TOOL_PICK, "标注工具", "標註工具", "Annotation tool", "注釈ツール", "주석 도구",
+  "Outil d’annotation", "Anmerkungswerkzeug", "Herramienta de anotación")
+X(P_TOOL_ENABLED, "启用所选工具", "啟用所選工具", "Enable selected tool", "選択したツールを有効にする", "선택한 도구 사용",
+  "Activer l’outil sélectionné", "Ausgewähltes Werkzeug aktivieren", "Activar la herramienta seleccionada")
+X(P_TOOL_UP, "上移", "上移", "Move up", "上へ移動", "위로 이동", "Monter", "Nach oben", "Subir")
+X(P_TOOL_DOWN, "下移", "下移", "Move down", "下へ移動", "아래로 이동", "Descendre", "Nach unten", "Bajar")
 X(P_INTERFACE, "外观", "外觀", "Appearance", "外観", "모양", "Apparence", "Darstellung", "Apariencia")
 X(P_PATH_INVALID, "请输入已有文件夹的完整路径。", "請輸入現有資料夾的完整路徑。", "Enter the full path of an existing folder.", "既存フォルダーのフルパスを入力してください。", "기존 폴더의 전체 경로를 입력하세요.", "Saisissez le chemin complet d’un dossier existant.", "Vollständigen Pfad eines vorhandenen Ordners eingeben.", "Introduzca la ruta completa de una carpeta existente.")
 X(P_PICKER, "取色器", "取色器", "Color picker", "スポイト", "색상 추출", "Pipette", "Farbpipette", "Cuentagotas")

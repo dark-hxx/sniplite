@@ -19,20 +19,7 @@
 #define TEXT_MAX                     20000
 #define PH_SELECT                    1
 #define PH_EDIT                      2
-#define T_NONE                       0
-#define T_RECT                       1
-#define T_ELLIPSE                    2
-#define T_LINE                       3
-#define T_ARROW                      4
-#define T_PEN                        5
-#define T_MARKER                     6
-#define T_MOSAIC                     7
-#define T_TEXT                       8
-#define T_NUMBER                     9
-#define T_SPOT                       10
-#define T_LENS                       11
-#define T_LAST                       T_LENS /* the tools are T_RECT .. T_LAST */
-#define T_COUNT                      12
+#include "annotation_tools.h"
 #define LENS_Z0                      2     /* the magnifier's factor at size 0 */
 #define DR_NONE                      0
 #define DR_MOVE                      1
@@ -69,7 +56,7 @@
 #define B_GIF                        32
 #define B_TRANSLATE                  33
 #define B_LAST                       B_TRANSLATE /* the commands are B_UNDO .. B_LAST */
-#define TB_ITEMS                     25    /* entries of kTbOrder, separators included; kTbPlain has two less */
+#define TB_ITEMS                     25    /* maximum toolbar entries, separators included */
 #define B_SIZE                       40
 #define B_COLOR                      50
 #define B_CUSTOM                     58 /* custom color swatch and color dialog */

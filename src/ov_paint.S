@@ -150,7 +150,7 @@
         .section .data$ov_paint,"dw"
         .balign 4
 /* O.s (its bits) the scale table holds; never a real scale at first. The table also holds
- * the tool bar's width, so whoever changes the bar's order (ocr_refresh) sets this back. */
+ * the tool bar's width, so ov_toolbar_begin invalidates it when taking the layout for a capture. */
         .globl ovp_scale_key
 ovp_scale_key:
 .Lst_key:       .long 0xFFFFFFFF
@@ -328,7 +328,7 @@ SFUNC scale_tab
         /* bars: buttons and separators of the toolbar's order */
         xor ecx, ecx                            /* separators */
         xor edx, edx
-        mov r8, qword ptr [rip + tb_order]
+        lea r8, [rip + tb_order]
 1:      mov eax, dword ptr [r8 + rdx*4]
         shr eax, 31
         add ecx, eax
@@ -1041,7 +1041,7 @@ FUNC tb_items
         add r8d, r11d                           /* x */
         add r9d, r11d                           /* y */
         lea r12d, [r9 + r10]                    /* y + bs */
-        mov rdi, qword ptr [rip + tb_order]
+        lea rdi, [rip + tb_order]
         xor ecx, ecx
 .Lti_order:
         mov edx, dword ptr [rdi + rcx*4]
@@ -1161,7 +1161,7 @@ HFUNC tb_hit, 16
         lea rax, Ov(OV_VIS + VIS_PB)
         cmp r8, rax
         je 5f
-        mov r10, qword ptr [rip + tb_order]     /* the tool bar: its order */
+        lea r10, [rip + tb_order]               /* the tool bar: its order */
         xor r11d, r11d
 3:      cmp r11d, dword ptr [rip + tb_count]
         jae 8f
