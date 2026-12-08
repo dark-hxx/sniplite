@@ -1003,7 +1003,7 @@ static int cmd_run(int argc, WCHAR **argv, const WCHAR *cwd, Str *out)
     /* sniplite was started while it runs (_again), or `settings`; `settings update`, `settings ocr`,
      * `settings about`: on that tab */
     if (arg_eq(c, L"_again") || arg_eq(c, L"settings")) {
-        static const WCHAR *pages[] = {L"update", L"ocr", L"about", L"hotkeys"};
+        static const WCHAR *pages[] = {L"update", L"ocr", L"about", L"hotkeys", L"capture", L"pin", L"record", L"picker"};
         const WCHAR *page = NULL;
         for (int i = 0; argc > 1 && i < COUNTOF(pages); i++)
             if (arg_eq(argv[1], pages[i]))

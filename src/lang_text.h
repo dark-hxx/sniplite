@@ -617,8 +617,7 @@ X(G_PIN_TEXT,
 X(G_LANG, "语言:", "語言:", "Language:", "言語:", "언어:", "Langue :", "Sprache:", "Idioma:")
 X(G_LANG_AUTO, "自动（%s）", "自動（%s）", "Auto (%s)", "自動（%s）", "자동 (%s)", "Auto (%s)", "Automatisch (%s)",
   "Automático (%s)")
-X(G_THEME, "工具栏主题:", "工具列主題:", "Toolbar theme:", "ツールバーのテーマ:", "도구 모음 테마:", "Thème de la barre :",
-  "Design der Leiste:", "Tema de la barra:")
+X(G_THEME, "外观主题", "外觀主題", "Theme", "テーマ", "테마", "Thème", "Design", "Tema")
 X(G_THEME_AUTO, "跟随系统", "跟隨系統", "Same as Windows", "Windows に合わせる", "Windows 설정 따름", "Comme Windows",
   "Wie Windows", "Como Windows")
 X(G_THEME_LIGHT, "浅色", "淺色", "Light", "ライト", "밝게", "Clair", "Hell", "Claro")
@@ -1214,4 +1213,48 @@ X(G_OPEN_CAPTURE_NOTE,
   "Abrir sniplite inicia una captura; se cierra al terminarla y cerrar sus imágenes fijadas.\n"
   "Iniciado con Windows, sigue en la bandeja.\nMantén Mayús al abrir sniplite para los ajustes.")
 
+#endif
+
+#if !defined(SETUP) && !defined(CONSOLE)
+/* Preferences UI selectively ported from upstream e28a57e. */
+X(P_AUDIO, "录制音频", "錄製音訊", "Record audio", "音声を録音", "오디오 녹음", "Enregistrer le son", "Audio aufnehmen", "Grabar audio")
+X(C_FILES_GROUP, "保存", "儲存", "Saving", "保存", "저장", "Enregistrement", "Speichern", "Guardado")
+X(G_PINS_GROUP, "贴图", "貼圖", "Pinned images", "ピン留め画像", "고정 이미지",
+  "Images épinglées", "Angeheftete Bilder", "Imágenes fijadas")
+X(G_STARTUP_GROUP, "启动与托盘", "啟動與系統匣", "Startup and tray", "起動とトレイ", "시작 및 트레이",
+  "Démarrage et zone de notification", "Start und Infobereich", "Inicio y bandeja")
+X(P_APPLY, "应用", "套用", "Apply", "適用", "적용", "Appliquer", "Übernehmen", "Aplicar")
+X(P_APPS_HINT, "输入程序文件名，多个程序用竖线分隔。", "輸入程式檔名，多個程式以直線分隔。", "Separate program names with a vertical bar.", "プログラム名を縦線で区切ります。", "프로그램 이름을 세로선으로 구분하세요.", "Séparez les noms par une barre verticale.", "Programmnamen mit einem senkrechten Strich trennen.", "Separe los nombres con una barra vertical.")
+X(P_BUILTIN, "内置快捷键", "內建快速鍵", "Built-in shortcuts", "内蔵ショートカット", "내장 단축키", "Raccourcis intégrés", "Integrierte Tastenkürzel", "Atajos integrados")
+X(P_CUSTOM, "使用单独的文件夹", "使用獨立的資料夾", "Use a separate folder", "別のフォルダーを使用", "별도 폴더 사용", "Utiliser un dossier distinct", "Eigenen Ordner verwenden", "Usar una carpeta distinta")
+X(P_FOLLOW, "跟随截图保存位置", "跟隨截圖儲存位置", "Use the screenshot folder", "スクリーンショットと同じ場所", "스크린샷 폴더 사용", "Utiliser le dossier des captures", "Screenshot-Ordner verwenden", "Usar la carpeta de capturas")
+X(P_FORMAT, "复制格式", "複製格式", "Copy format", "コピー形式", "복사 형식", "Format de copie", "Kopierformat", "Formato de copia")
+X(P_FPS, "帧率", "影格率", "Frame rate", "フレームレート", "프레임 속도", "Fréquence d’images", "Bildrate", "Fotogramas por segundo")
+X(P_GITHUB, "在 GitHub 查看项目", "在 GitHub 檢視專案", "View on GitHub", "GitHub で見る", "GitHub에서 보기", "Voir sur GitHub", "Auf GitHub ansehen", "Ver en GitHub")
+X(P_GLOBAL, "全局快捷键", "全域快速鍵", "Global shortcuts", "グローバルショートカット", "전역 단축키", "Raccourcis globaux", "Globale Tastenkürzel", "Atajos globales")
+X(P_INTERFACE, "外观", "外觀", "Appearance", "外観", "모양", "Apparence", "Darstellung", "Apariencia")
+X(P_PATH_INVALID, "请输入已有文件夹的完整路径。", "請輸入現有資料夾的完整路徑。", "Enter the full path of an existing folder.", "既存フォルダーのフルパスを入力してください。", "기존 폴더의 전체 경로를 입력하세요.", "Saisissez le chemin complet d’un dossier existant.", "Vollständigen Pfad eines vorhandenen Ordners eingeben.", "Introduzca la ruta completa de una carpeta existente.")
+X(P_PICKER, "取色器", "取色器", "Color picker", "スポイト", "색상 추출", "Pipette", "Farbpipette", "Cuentagotas")
+X(P_PICK_HINT, "单击复制颜色，Esc 退出。", "點一下複製顏色，Esc 離開。", "Click to copy a color. Esc exits.", "クリックで色をコピー、Esc で終了。", "클릭하여 색상을 복사하고 Esc로 종료합니다.", "Cliquez pour copier. Échap pour quitter.", "Klicken kopiert die Farbe. Esc beendet.", "Clic para copiar el color. Esc para salir.")
+X(P_PICK_KEYS,"设置取色快捷键","設定取色快速鍵","Set picker shortcut","スポイトのショートカットを設定","색상 추출 단축키 설정","Raccourci de la pipette","Pipettenkürzel festlegen","Configurar atajo de cuentagotas")
+X(P_RECORD, "录屏", "錄影", "Recording", "画面録画", "화면 녹화", "Enregistrement", "Aufnahme", "Grabación")
+X(P_RECORD_FORMAT, "录制格式", "錄影格式", "Recording format", "録画形式", "녹화 형식", "Format vidéo", "Videoformat", "Formato de vídeo")
+X(P_RECORD_KEYS,"设置录屏快捷键","設定錄影快速鍵","Set recording shortcut","録画ショートカットを設定","녹화 단축키 설정","Raccourci d’enregistrement","Aufnahmekürzel festlegen","Configurar atajo de grabación")
+X(P_SAVED, "已保存", "已儲存", "Saved", "保存しました", "저장됨", "Enregistré", "Gespeichert", "Guardado")
+X(P_UPDATE_PORTABLE, "便携版采用手动更新。退出 SnipLite 后，用新版程序替换当前的 EXE 文件。", "免安裝版採用手動更新。結束 SnipLite 後，以新版程式替換目前的 EXE 檔案。", "To update the portable version, quit SnipLite and replace its executable with the newer version.", "ポータブル版を更新するには、SnipLite を終了し、新しい実行ファイルに置き換えてください。", "포터블 버전은 SnipLite를 종료한 뒤 실행 파일을 새 버전으로 교체해 업데이트하세요.", "Pour mettre à jour la version portable, quittez SnipLite et remplacez son exécutable par la nouvelle version.", "Zum Aktualisieren der portablen Version SnipLite beenden und die Programmdatei durch die neue Version ersetzen.", "Para actualizar la versión portable, cierra SnipLite y sustituye el ejecutable por la nueva versión.")
+X(REC_TRAY_END, "结束录屏", "結束錄影", "Stop recording", "録画を終了", "녹화 종료",
+  "Arrêter l’enregistrement", "Aufnahme beenden", "Finalizar la grabación")
+X(REC_TRAY_PAUSE, "暂停录屏", "暫停錄影", "Pause recording", "録画を一時停止", "녹화 일시 정지",
+  "Mettre l’enregistrement en pause", "Aufnahme pausieren", "Pausar la grabación")
+X(REC_TRAY_RESUME, "继续录屏", "繼續錄影", "Resume recording", "録画を再開", "녹화 재개",
+  "Reprendre l’enregistrement", "Aufnahme fortsetzen", "Reanudar la grabación")
+X(SETTINGS_SAVE_FAILED, "无法保存设置。请确认配置文件可以写入。", "無法儲存設定。請確認設定檔可寫入。",
+  "Could not save settings. Check that the settings file is writable.",
+  "設定を保存できません。設定ファイルに書き込めるか確認してください。",
+  "설정을 저장할 수 없습니다. 설정 파일에 쓰기 가능한지 확인하세요.",
+  "Impossible d'enregistrer les préférences. Vérifiez que le fichier est accessible en écriture.",
+  "Einstellungen konnten nicht gespeichert werden. Prüfen Sie den Schreibzugriff auf die Datei.",
+  "No se pudieron guardar los ajustes. Comprueba que el archivo permite escritura.")
+X(TRAY_PINS, "贴图", "貼圖", "Pinned images", "ピン留め画像", "고정 이미지",
+  "Images épinglées", "Angeheftete Bilder", "Imágenes fijadas")
 #endif
