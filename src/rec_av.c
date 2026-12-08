@@ -1,4 +1,4 @@
-/* Recording A/V engine: DXGI desktop duplication, cursor + click-ripple compositing,
+/* Recording A/V engine: DXGI desktop duplication with GDI fallback, cursor + click-ripple compositing,
  * Media Foundation H.264/MP4 + optional WASAPI AAC audio (system loopback & mic),
  * and WIC animated GIF output. All DLLs are loaded dynamically at run time. */
 #include "common.h"
@@ -129,6 +129,8 @@ typedef struct {
     HMONITOR mon;
     RECT region;
     int format, fps;
+    bool gdi_mode;
+    Img gdi;
 
     uint32_t *clean_bgra; /* unmodified cropped desktop frame */
     uint32_t *work_bgra;  /* composited with ripples + cursor */
@@ -441,6 +443,8 @@ static bool rect_inside(const RECT *r, int x, int y)
 
 static HRESULT rec_open_output(Rec *r, HMONITOR mon, RECT region)
 {
+    if (!r->create_factory || !r->create_device)
+        return E_NOINTERFACE;
     IDXGIFactory1 *factory = NULL;
     HRESULT hr = r->create_factory(&k_iid_factory1, (void **)&factory);
     if (FAILED(hr))
@@ -519,6 +523,56 @@ static HRESULT rec_open_output(Rec *r, HMONITOR mon, RECT region)
     return found ? S_OK : E_FAIL;
 }
 
+static HRESULT rec_open_gdi(Rec *r, HMONITOR mon, RECT region)
+{
+    MONITORINFO mi = {sizeof mi};
+    if (!GetMonitorInfoW(mon, &mi))
+        return E_FAIL;
+    RECT selected;
+    if (!IntersectRect(&selected, &region, &mi.rcMonitor))
+        return E_INVALIDARG;
+    int w = (selected.right - selected.left) & ~1;
+    int h = (selected.bottom - selected.top) & ~1;
+    if (w < 2 || h < 2)
+        return E_INVALIDARG;
+    if (!img_create(&r->gdi, w, h))
+        return E_OUTOFMEMORY;
+    r->gdi_mode = true;
+    r->out_w = w;
+    r->out_h = h;
+    r->mon_x = mi.rcMonitor.left;
+    r->mon_y = mi.rcMonitor.top;
+    r->src_x = selected.left - r->mon_x;
+    r->src_y = selected.top - r->mon_y;
+    r->region = (RECT){selected.left, selected.top, selected.left + w, selected.top + h};
+    return S_OK;
+}
+
+static HRESULT rec_grab_gdi(Rec *r, bool *got)
+{
+    *got = false;
+    HDC dc = GetDC(NULL);
+    if (!dc)
+        return E_FAIL;
+    bool ok = BitBlt(r->gdi.dc, 0, 0, r->out_w, r->out_h, dc,
+                     r->region.left, r->region.top, SRCCOPY) != FALSE;
+    ReleaseDC(NULL, dc);
+    if (!ok || !GdiFlush())
+        return E_FAIL;
+    /* Keep the desktop separate: both encoders use the existing optional cursor/ripple compositor. */
+    memcpy(r->clean_bgra, r->gdi.px, (size_t)r->out_w * (size_t)r->out_h * 4);
+    *got = true;
+    return S_OK;
+}
+
+static void rec_release_display(Rec *r)
+{
+    if (r->dupl) { IDXGIOutputDuplication_Release(r->dupl); r->dupl = NULL; }
+    if (r->staging) { ID3D11Texture2D_Release(r->staging); r->staging = NULL; }
+    if (r->ctx) { ID3D11DeviceContext_Release(r->ctx); r->ctx = NULL; }
+    if (r->dev) { ID3D11Device_Release(r->dev); r->dev = NULL; }
+}
+
 static HRESULT rec_open_staging(Rec *r)
 {
     D3D11_TEXTURE2D_DESC d = {0};
@@ -533,30 +587,38 @@ static HRESULT rec_open_staging(Rec *r)
     return ID3D11Device_CreateTexture2D(r->dev, &d, NULL, &r->staging);
 }
 
+static HRESULT rec_open_capture(Rec *r)
+{
+    HRESULT hr = rec_open_output(r, r->mon, r->region);
+    if (SUCCEEDED(hr))
+        hr = rec_open_staging(r);
+    if (FAILED(hr)) {
+        rec_log(L"DXGI unavailable, trying GDI", hr);
+        rec_release_display(r);
+        hr = rec_open_gdi(r, r->mon, r->region);
+    }
+    return hr;
+}
+
 static HRESULT rec_reopen(Rec *r)
 {
     int w = r->out_w, h = r->out_h;
-    if (r->dupl) { IDXGIOutputDuplication_Release(r->dupl); r->dupl = NULL; }
-    if (r->staging) { ID3D11Texture2D_Release(r->staging); r->staging = NULL; }
-    if (r->ctx) { ID3D11DeviceContext_Release(r->ctx); r->ctx = NULL; }
-    if (r->dev) { ID3D11Device_Release(r->dev); r->dev = NULL; }
-    HRESULT hr = rec_open_output(r, r->mon, r->region);
+    rec_release_display(r);
+    HRESULT hr = rec_open_capture(r);
     if (SUCCEEDED(hr) && (r->out_w != w || r->out_h != h))
         hr = E_ABORT;
-    if (SUCCEEDED(hr))
-        hr = rec_open_staging(r);
     r->out_w = w;
     r->out_h = h;
-    if (FAILED(hr) && r->dupl) {
-        IDXGIOutputDuplication_Release(r->dupl);
-        r->dupl = NULL;
-    }
+    if (FAILED(hr))
+        rec_release_display(r);
     return hr;
 }
 
 /* Copies only the cropped desktop rect into clean_bgra when a new desktop image arrived. */
 static HRESULT rec_grab(Rec *r, UINT timeout, bool *got)
 {
+    if (r->gdi_mode)
+        return rec_grab_gdi(r, got);
     *got = false;
     DXGI_OUTDUPL_FRAME_INFO fi = {0};
     IDXGIResource *res = NULL;
@@ -1046,10 +1108,9 @@ static HRESULT rec_close(Rec *r)
     if (r->vbuf) { IMFMediaBuffer_Release(r->vbuf); r->vbuf = NULL; }
     if (r->asample) { IMFSample_Release(r->asample); r->asample = NULL; }
     if (r->abuf) { IMFMediaBuffer_Release(r->abuf); r->abuf = NULL; }
-    if (r->dupl) { IDXGIOutputDuplication_Release(r->dupl); r->dupl = NULL; }
-    if (r->staging) { ID3D11Texture2D_Release(r->staging); r->staging = NULL; }
-    if (r->ctx) { ID3D11DeviceContext_Release(r->ctx); r->ctx = NULL; }
-    if (r->dev) { ID3D11Device_Release(r->dev); r->dev = NULL; }
+    rec_release_display(r);
+    img_destroy(&r->gdi);
+    r->gdi_mode = false;
     mem_free(r->clean_bgra);
     mem_free(r->work_bgra);
     mem_free(r->nv12);
@@ -1074,15 +1135,17 @@ static HRESULT rec_open(Rec *r, const RecParams *p)
     r->ole32 = LoadLibraryW(L"ole32.dll");
     r->dxgi = LoadLibraryW(L"dxgi.dll");
     r->d3d11 = LoadLibraryW(L"d3d11.dll");
-    if (!r->ole32 || !r->dxgi || !r->d3d11)
+    if (!r->ole32)
         return HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND);
     PFN_CoInitializeEx co_init = (PFN_CoInitializeEx)(void *)GetProcAddress(r->ole32, "CoInitializeEx");
     r->co_uninit = (PFN_CoUninitialize)(void *)GetProcAddress(r->ole32, "CoUninitialize");
     r->co_create = (PFN_CoCreateInstance)(void *)GetProcAddress(r->ole32, "CoCreateInstance");
     r->co_free = (PFN_CoTaskMemFree)(void *)GetProcAddress(r->ole32, "CoTaskMemFree");
-    r->create_factory = (PFN_CreateDXGIFactory1)(void *)GetProcAddress(r->dxgi, "CreateDXGIFactory1");
-    r->create_device = (PFN_D3D11CreateDevice)(void *)GetProcAddress(r->d3d11, "D3D11CreateDevice");
-    if (!co_init || !r->co_uninit || !r->co_create || !r->create_factory || !r->create_device)
+    if (r->dxgi)
+        r->create_factory = (PFN_CreateDXGIFactory1)(void *)GetProcAddress(r->dxgi, "CreateDXGIFactory1");
+    if (r->d3d11)
+        r->create_device = (PFN_D3D11CreateDevice)(void *)GetProcAddress(r->d3d11, "D3D11CreateDevice");
+    if (!co_init || !r->co_uninit || !r->co_create)
         return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
 
     HRESULT hr = co_init(NULL, COINIT_MULTITHREADED);
@@ -1118,10 +1181,7 @@ static HRESULT rec_open(Rec *r, const RecParams *p)
         r->scale = 1.f;
     r->mon = MonitorFromRect(&p->region, MONITOR_DEFAULTTONEAREST);
     r->region = p->region;
-    hr = rec_open_output(r, r->mon, p->region);
-    if (FAILED(hr))
-        return hr;
-    hr = rec_open_staging(r);
+    hr = rec_open_capture(r);
     if (FAILED(hr))
         return hr;
 
@@ -1204,7 +1264,7 @@ HRESULT rec_session_run(const RecParams *p, HANDLE stop, HANDLE pause, int max_m
             continue;
         }
         bool got = false;
-        hr = r.dupl ? rec_grab(&r, have ? 0 : 100, &got) : DXGI_ERROR_ACCESS_LOST;
+        hr = (r.gdi_mode || r.dupl) ? rec_grab(&r, have ? 0 : 100, &got) : DXGI_ERROR_ACCESS_LOST;
         if (hr == DXGI_ERROR_ACCESS_LOST) {
             if (now_ms() >= retry_at) {
                 retry_at = now_ms() + 250;

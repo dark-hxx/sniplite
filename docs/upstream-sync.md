@@ -1,0 +1,74 @@
+# Selective upstream integration
+
+This fork keeps its local feature set and imports individual upstream fixes. Start
+from the current local `main`, rather than replacing files with upstream versions
+or merging the complete upstream branch. Do not mark skipped upstream changes as
+merged: they must remain available for later review.
+
+For each candidate:
+
+1. Confirm the problem exists in this fork and inspect the patch's dependencies.
+2. Use `git cherry-pick -x` for independent patches. When implementations differ,
+   port the fix and record the full upstream commit IDs in the commit message.
+3. Keep fixes in separate commits so that each can be reviewed or reverted.
+4. Build and test the affected behavior and the local features that share it.
+5. Promote the tested integration branch to `main` after reviewing its diff.
+
+## Batch: 2026-12-08
+
+- Local baseline: `e45f254`.
+- Reviewed upstream: `MrTangLuyao/sniplite`, through
+  `e28a57edba2dd733634391713af592a3f754258a` (after tag `v1.7.2`).
+- Integration branch: `sync/upstream-fixes-20261208`.
+
+### Selected fixes
+
+| Fix | Upstream source | Integration |
+| --- | --- | --- |
+| Prevent taskbar flicker from pin windows | `19fc5e6ab6340b66ee423c2c45c09bece173e0da` | Cherry-pick the `NonRudeHWND` property and its cleanup. |
+| Record when DXGI capture is unavailable | `6f2c6c7c59f87fe8034bbcc39a3a8402036f3a01`, `55ad56bd3d5d76ca9d20e61d82904b9bae83150e` | Adapt GDI fallback and display resource cleanup to `src/rec_av.c`. DLLs and entry points for DXGI/D3D11 become optional. Recovery can also switch to GDI while retaining encoder dimensions. |
+
+GDI feeds the existing clean desktop buffer. The existing optional cursor and
+click effects run afterward, and both MP4 and GIF use the same encoding paths as
+before. The upstream implementation's unconditional cursor drawing is not used,
+so the local cursor toggle still applies.
+
+The production changes in this batch are limited to `src/pin.c` and
+`src/rec_av.c`. It retains the local GIF encoder, WASAPI system/microphone audio,
+countdown, cursor toggle, click effects, Lucide icons, outside-selection expansion,
+default element detection, shape styles, color sampling and ruler tools. This
+batch does not change the configuration schema, shortcuts or product version.
+
+### Deferred changes
+
+- New element-name and color-partition detection: feature work with overlay and
+  capture dependencies. The pointer bug fixed by upstream `bae5d82` was introduced
+  in that upstream feature series; this fork does not have the affected name
+  buffer code, so that crash fix is not needed independently.
+- Pin/long-image editing, annotation sliders, random mosaic and toolbar keyboard
+  navigation: evaluate separately against the local editor and icon changes.
+- Upstream MP4/WMV recorder and recording configuration: retain local GIF/audio
+  features; evaluate additional quality or format options separately.
+- INI, preferences, installer, updater and NSIS build changes: a separate migration
+  with configuration and packaging compatibility checks.
+- Ruler removal and changed defaults: retain the fork's existing behavior.
+- Shape fill/color sampling: already present locally; do not duplicate the patch.
+
+### Validation
+
+- Full application, console client and installer built with the existing compiler
+  flags into `build/upstream-fixes/`, leaving running binaries untouched.
+- `./tools/check_rec_fallback.ps1`: 49 checks passed. Covers missing DXGI/D3D11
+  DLLs, missing exports, failed factory creation, region clipping, even frame
+  dimensions, coordinate conversion, recovery, invalid regions and GDI resource
+  cleanup. Fault injection exists only in the test executable.
+- All 12 generated recordings (native plus five injected failure modes, each in
+  MP4 and GIF) decoded successfully with OpenCV/Pillow: four frames per file at
+  128 by 96 pixels.
+- Existing local `tests/overlay_styles.c` suite: 1,394 checks passed, linking the
+  current `rec_av.c` and `icons.c` alongside its original source list.
+
+These checks do not replace interactive verification of recording controls,
+actual microphone/system audio content or taskbar behavior on affected machines.
+The fallback checks record short desktop clips into ignored
+`build/rec-fallback-check/`; they do not change settings or clipboard contents.
