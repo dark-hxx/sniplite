@@ -35,6 +35,8 @@
 #define EDGE_B                       8
 #define END_A                        16
 #define END_B                        32
+#define CTRL_A                       64
+#define CTRL_B                       128
 #define OP_ADD                       0
 #define OP_DEL                       1
 #define OP_EDIT                      2
@@ -66,6 +68,8 @@
 #define SHAPE_GRADIENT               2
 #define B_PIXELATE                   63
 #define B_BLUR                       64
+#define B_ARROW_SOLID                65
+#define B_ARROW_DASHED               66
 #define MOSAIC_BLUR                  1
 #define ACT_COPY                     0
 #define ACT_SAVE                     1
@@ -118,6 +122,7 @@
 #define AN_NTEXT                     40
 #define AN_NUM                       44
 #define AN_FILL                      44 /* rectangle/ellipse/mosaic style; shares the number tool's field */
+#define AN_DASHED                    44 /* arrow only */
 #define AN_BYTES                     48
 
 /* Op */

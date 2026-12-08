@@ -1036,14 +1036,12 @@ FUNC ove_hit
         TOL xmm0, xmm1
         jmp .Lh_cmp
 .Lh_arrow:
-        movaps xmm0, xmmword ptr [rsi + CX_P]
-        movq xmm2, qword ptr [rdi]
-        movq xmm3, qword ptr [r12]
-        SEGD
-        TOL xmm0, xmm1
-        xorps xmm1, xmm1
-        cvtsi2ss xmm1, dword ptr [rbx + AN_SIZE]
-        addss xmm0, xmm1                        /* tol + size */
+        mov rcx, rbx
+        mov rdx, qword ptr [rsi + CX_PX]
+        mov r8d, dword ptr [rsi + CX_S4]
+        call ov_arrow_hit
+        movzx eax, al
+        jmp .Lh_ret
 .Lh_cmp:
         xor eax, eax
         comiss xmm0, xmm5
@@ -1285,6 +1283,8 @@ FUNC pick_handles
         js .Lph_none
         ANNP r8, rax
         mov eax, dword ptr [r8 + AN_TOOL]
+        cmp eax, T_ARROW
+        je ov_arrow_handles
         movsxd r9, dword ptr [r8 + AN_NPT]
         mov r8, qword ptr [r8 + AN_PT]
         lea r9, [r8 + r9*8 - 8]

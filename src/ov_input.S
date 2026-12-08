@@ -936,12 +936,20 @@ FUNC on_dblclick
         movsxd rcx, eax
         imul rcx, rcx, AN_BYTES
         add rcx, qword ptr [rip + O + OV_ANN]
-        cmp dword ptr [rcx + AN_TOOL], T_SPOT
-        je .Ldc_none
+        cmp dword ptr [rcx + AN_TOOL], T_ARROW
+        jne 2f
+        cmp dword ptr [rcx + AN_NPT], 4
+        jne .Ldc_none
+        mov ecx, eax
+        call pick_set
+        call ov_arrow_straighten
+        jmp .Ldc_refresh
+2:
         cmp dword ptr [rcx + AN_TOOL], T_TEXT
         jne .Ldc_none
         mov ecx, eax
         call text_edit
+.Ldc_refresh:
         add rsp, 32
         pop rbx
         jmp refresh

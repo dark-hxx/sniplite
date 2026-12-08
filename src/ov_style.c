@@ -39,6 +39,7 @@ static const SizeSpec kSizeSpec[SZ_COUNT] = {
 
 static int tool_size[SZ_COUNT] = {4, 16, 10, 24, 13, 3};
 static int mosaic_style;
+static int arrow_dashed;
 static unsigned color_revision;
 static COLORREF custom_colors[16];
 
@@ -116,6 +117,7 @@ static int size_cat(int tool)
 void ov_style_reset(void)
 {
     mosaic_style = 0;
+    arrow_dashed = 0;
     for (int i = 0; i < SZ_COUNT; ++i)
         tool_size[i] = kSizeSpec[i].def;
 }
@@ -240,6 +242,7 @@ static bool is_shape(const OvAnno *a) { return a && (a->tool == T_RECT || a->too
 static int fill_style(void)
 {
     const OvAnno *a = picked();
+    if (prop_tool() == T_ARROW) return a ? a->dashed : arrow_dashed;
     if (prop_tool() == T_MOSAIC) return a ? a->fill : mosaic_style;
     return is_shape(a) ? a->fill : get_int(OV_FILL);
 }
@@ -262,6 +265,7 @@ bool ov_blur_stack_needed(void)
 
 void ov_style_begin(OvAnno *a)
 {
+    if (a->tool == T_ARROW) a->dashed = arrow_dashed;
     if (is_shape(a)) a->fill = get_int(OV_FILL);
     if (a->tool == T_MOSAIC) a->fill = mosaic_style;
 }
@@ -322,10 +326,20 @@ bool ov_style_command(int id)
         return true;
     }
     bool mosaic = id == B_PIXELATE || id == B_BLUR;
-    if (mosaic || (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT)) {
+    bool arrow = id == B_ARROW_SOLID || id == B_ARROW_DASHED;
+    if (arrow || mosaic || (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT)) {
         int tool = prop_tool();
-        if (mosaic ? tool != T_MOSAIC : (tool != T_RECT && tool != T_ELLIPSE)) return true;
-        int fill = mosaic ? (id == B_BLUR ? MOSAIC_BLUR : 0) : id - B_FILL;
+        int fill;
+        if (arrow) {
+            if (tool != T_ARROW) return true;
+            fill = id == B_ARROW_DASHED;
+        } else if (mosaic) {
+            if (tool != T_MOSAIC) return true;
+            fill = id == B_BLUR ? MOSAIC_BLUR : 0;
+        } else {
+            if (tool != T_RECT && tool != T_ELLIPSE) return true;
+            fill = id - B_FILL;
+        }
         OvAnno *a = picked();
         if (a && a->fill != fill) {
             OvAnno old = {0};
@@ -334,11 +348,23 @@ bool ov_style_command(int id)
             put_int(OV_ACT_VER, get_int(OV_ACT_VER) + 1);
             if (mosaic && !get_int(OV_BLUR_STACK) && ov_blur_stack_needed()) canvas_rebuild();
         }
-        if (mosaic) mosaic_style = fill;
+        if (arrow) arrow_dashed = fill;
+        else if (mosaic) mosaic_style = fill;
         else put_int(OV_FILL, fill);
         return true;
     }
     return false;
+}
+
+/* on_dblclick has selected the four-point arrow under the mouse. */
+void ov_arrow_straighten(void)
+{
+    OvAnno *a = picked();
+    OvAnno old = {0};
+    if (!anno_copy(&old, a) || !op_push(OP_EDIT, get_int(OV_PICK), &old)) return;
+    a->pt[1] = a->pt[3];
+    a->npt = 2;
+    put_int(OV_ACT_VER, get_int(OV_ACT_VER) + 1);
 }
 
 void ov_style_sample(POINT p)
@@ -367,6 +393,7 @@ uint64_t ov_style_key(void)
 
 bool ov_style_active(int id)
 {
+    if (id == B_ARROW_SOLID || id == B_ARROW_DASHED) return fill_style() == (id == B_ARROW_DASHED);
     if (id == B_PIXELATE || id == B_BLUR) return (fill_style() == MOSAIC_BLUR) == (id == B_BLUR);
     if (id == B_CUSTOM) return current_color() == kColors[8];
     if (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT) return fill_style() == id - B_FILL;
@@ -376,6 +403,8 @@ bool ov_style_active(int id)
 const WCHAR *ov_style_tip(int id)
 {
     switch (id) {
+    case B_ARROW_SOLID: return T(ARROW_SOLID);
+    case B_ARROW_DASHED: return T(ARROW_DASHED);
     case B_PIXELATE: return T(MOSAIC_PIXELATE);
     case B_BLUR: return T(MOSAIC_GAUSSIAN);
     case B_CUSTOM: return T(COLOR_CUSTOM);
@@ -424,6 +453,19 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
         wsprintfW(txt, tool == T_LENS ? L"\x00D7%d" : L"%d", sz);
         draw_text_in(band, &tr, txt, ui_pal[P_ICON]);
         GdiFlush();
+        return true;
+    }
+    if (id == B_ARROW_SOLID || id == B_ARROW_DASHED) {
+        uint32_t ink = ui_pal[ov_style_active(id) ? P_ICON_ON : P_ICON];
+        float pad = (button->right - button->left) * .25f;
+        float left = button->left + pad, right = button->right - pad;
+        float y = (button->top + button->bottom) * .5f, w = 2.f * ov_scale();
+        if (id == B_ARROW_SOLID) d_line(s, left, y, right, y, w, ink, 255);
+        else {
+            float dash = (right - left) * .32f;
+            d_line(s, left, y, left + dash, y, w, ink, 255);
+            d_line(s, right - dash, y, right, y, w, ink, 255);
+        }
         return true;
     }
     if (id == B_PIXELATE || id == B_BLUR) {
