@@ -1965,7 +1965,7 @@ FUNC edge_cursor
         ENDPROLOG
         cmp ecx, GRAB_RADIUS
         je .Lec_horizontal
-        test ecx, END_A | END_B
+        test ecx, END_A | END_B | CTRL_A | CTRL_B
         jnz .Lec_move
         mov eax, ecx
         and eax, EDGE_L | EDGE_T
@@ -2574,7 +2574,17 @@ FUNC grab_update
         mov rcx, rbx
         call ov_radius_drag
         jmp .Lgu_done
-9:      test edx, END_A | END_B
+9:      test edx, CTRL_A | CTRL_B
+        jz 3f
+        mov r9d, eax
+        shl rcx, 32
+        or r9, rcx                      /* delta from begin_grab */
+        mov r8d, edx
+        lea rdx, OV(OV_ORIG)
+        mov rcx, rbx
+        call ov_arrow_bend
+        jmp .Lgu_done
+3:      test edx, END_A | END_B
         jz .Lgu_box
         /* a line end: k follows the drag, constrained against the other end */
         mov r8d, dword ptr [rbx + AN_NPT]

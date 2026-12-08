@@ -12,7 +12,7 @@ typedef struct {
     int npt, cap;
     WCHAR *text;
     int ntext;
-    union { int num, fill; };
+    union { int num, fill, dashed, style; };
 } OvAnno;
 
 _Static_assert(sizeof(OvAnno) == AN_BYTES, "annotation layout");
@@ -20,6 +20,14 @@ _Static_assert(offsetof(OvAnno, radius) == AN_RADIUS, "annotation radius");
 _Static_assert(offsetof(OvAnno, pt) == AN_PT, "annotation points");
 _Static_assert(offsetof(OvAnno, fill) == AN_FILL, "annotation fill");
 
+_Static_assert(offsetof(OvAnno, dashed) == AN_DASHED, "arrow line style");
+
+int ov_arrow_handles(POINT *handles, int *codes, const OvAnno *a);
+void ov_arrow_bend(OvAnno *a, const OvAnno *orig, int code, POINT delta);
+void ov_arrow_draw(const OvAnno *a, const Surf *s);
+bool ov_arrow_hit(const OvAnno *a, POINT p, int margin);
+
+void ov_arrow_straighten(void);
 void ov_style_reset(void);
 bool ov_privacy_add(const RECT *boxes, int count, RECT selection);
 int ov_style_tool_px(int tool);

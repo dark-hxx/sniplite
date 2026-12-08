@@ -1401,6 +1401,8 @@ FUNC anno_bounds
         jle .Lab_zero
         mov r11, qword ptr [rdx + AN_PT]
         mov ecx, dword ptr [rdx + AN_TOOL]
+        cmp ecx, T_ARROW
+        je .Lab_pen                      /* the cubic stays inside its control hull */
         cmp ecx, T_TEXT
         je .Lab_text
         cmp ecx, T_PEN
@@ -1418,8 +1420,6 @@ FUNC anno_bounds
         cmp ecx, T_ELLIPSE
         je .Lab_ellipse
         cmp ecx, T_LINE
-        je .Lab_seg
-        cmp ecx, T_ARROW
         je .Lab_seg
         mov ecx, 2                      /* rectangle, mosaic, spotlight, magnifier */
         jmp .Lab_inflate
@@ -1573,6 +1573,8 @@ FUNC anno_bounds
         add r11, 8
         jmp .Lab_ex_loop
 .Lab_pen_size:
+        cmp dword ptr [rsi + AN_TOOL], T_ARROW
+        je .Lab_seg
         mov ecx, dword ptr [rsi + AN_SIZE]
         mov r10d, ecx                   /* size / 2 + 3 */
         shr r10d, 31
@@ -1713,7 +1715,7 @@ FUNC anno_render
         cmp ecx, T_LINE
         je .Lar_seg
         cmp ecx, T_ARROW
-        je .Lar_seg
+        je .Lar_arrow
         cmp ecx, T_HIGHLIGHT
         je .Lar_region
         cmp ecx, T_RECT
@@ -1851,6 +1853,11 @@ FUNC anno_render
         mov rcx, rsi
         call d_ellipse
         jmp .Lar_ret
+.Lar_arrow:
+        mov rcx, rbx
+        mov rdx, rsi
+        call ov_arrow_draw
+        jmp .Lar_ret
 .Lar_seg:                               /* (x0 + .5, y0 + .5, x1 + .5, y1 + .5), w, color */
         movq xmm0, qword ptr [r11]
         movq xmm1, qword ptr [r13]
@@ -1868,12 +1875,8 @@ FUNC anno_render
         mov eax, dword ptr [rbx + AN_COLOR]
         mov dword ptr [rsp + 48], eax
         mov rcx, rsi
-        cmp dword ptr [rbx + AN_TOOL], T_ARROW
-        je 1f
         mov dword ptr [rsp + 56], 255
         call d_line
-        jmp .Lar_ret
-1:      call d_arrow
         jmp .Lar_ret
 .Lar_pen:
         lea ecx, [r10 + r10]
