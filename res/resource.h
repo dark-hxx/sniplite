@@ -189,6 +189,7 @@
 #define PREF_TOOL_ENABLED 3146
 #define PREF_TOOL_UP 3147
 #define PREF_TOOL_DOWN 3148
+#define PREF_PRIVACY_MODE 3149
 #define PREF_BIND 3200
 #define PREF_HELP 6000
 #define P_HEADING 3500
@@ -200,6 +201,7 @@
 #define P_FPS_LABEL 3941
 #define P_QUALITY_LABEL 3942
 #define P_TOOL_LABEL 3943
+#define P_PRIVACY_LABEL 3944
 
 /* Translation windows and the preferences entry. */
 #define PREF_TRANSLATE 3950

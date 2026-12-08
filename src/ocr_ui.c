@@ -27,6 +27,8 @@
  * sniplite.exe --ocr-file <picture> [--tab] prints a picture's text instead (UTF-8,
  * on standard output): for scripts. */
 #include "ocr.h"
+#include "privacy.h"
+#include "ov_style.h"
 #include "translate.h"
 #include "translate_picture.h"
 #include "resource.h"
@@ -50,7 +52,7 @@ extern const uint32_t *ui_pal;
 #define HUB_CLASS L"sniplite.ocr"
 #define HELPER_IDLE_MS 30000 /* how long a helper with nothing to do stays */
 
-enum { OP_PANEL = 1, OP_COPY, OP_HIDE, OP_TRANSLATE, OP_PAUSE, OP_RESUME }; /* OP_PAUSE, OP_RESUME: the selection is dragged */
+enum { OP_PANEL = 1, OP_COPY, OP_HIDE, OP_TRANSLATE, OP_PAUSE, OP_RESUME, OP_PRIVACY };
 
 typedef struct {
     uint32_t op;
@@ -58,6 +60,9 @@ typedef struct {
     uint64_t map;   /* its file mapping, a handle of the helper's own */
     RECT at;        /* what it shows, on the screen: the panel goes beside it, a notice into its middle */
     uint64_t owner; /* OP_PANEL, OP_TRANSLATE: the window the panel or the card belongs to */
+    uint32_t serial;
+    bool whole_line;
+    HWND reply;     /* daemon that owns this capture, including a --once instance */
 } Wire;
 
 /* ---- the background program's side ------------------------------------------------- */
@@ -82,8 +87,9 @@ static struct {
     RECT sent;         /* the selection the panel was last given */
     bool seen;         /* the panel has been on the screen */
     bool paused;       /* the translated picture stepped aside while the selection is dragged */
-    uint32_t mode;     /* what follows the selection: OP_PANEL or OP_TRANSLATE */
-    int then;          /* a text capture waits for its selection: 1 show the text, 2 copy it, 3 translate it */
+    uint32_t mode;     /* OP_PANEL, OP_TRANSLATE or a pending OP_PRIVACY scan */
+    uint32_t serial;   /* changes with every submitted privacy snapshot */
+    int then;          /* 1 show text, 2 copy, 3 translate, 4 redact */
 } H;
 
 /* Whether the module is installed decides what the toolbar offers. Looked up when it
@@ -166,6 +172,11 @@ static bool job_send(uint32_t op, const Pic *pic, const RECT *at, HWND owner)
     HANDLE map = NULL;
     if (at)
         wire.at = *at;
+    if (op == OP_PRIVACY) {
+        wire.serial = ++H.serial;
+        wire.whole_line = capture_privacy_whole_line();
+        wire.reply = *(HWND *)(O + OV_DAEMON);
+    }
     if (pic) {
         wire.w = pic->px ? pic->w : pic->r.right - pic->r.left;
         wire.h = pic->px ? pic->h : pic->r.bottom - pic->r.top;
@@ -242,10 +253,16 @@ void ocr_follow(void)
     if (H.then) { /* a text capture: once the selection is made, from the message loop (this is inside a repaint) */
         if (OV_I32(OV_PHASE) != PH_EDIT || OV_I32(OV_DRAG) != DR_NONE)
             return;
-        PostMessageW(*(HWND *)(O + OV_DAEMON), WM_APP_OCR_THEN, (WPARAM)H.then, 0);
+        if (H.then != 4) {
+            PostMessageW(*(HWND *)(O + OV_DAEMON), WM_APP_OCR_THEN, (WPARAM)H.then, 0);
+            H.then = 0;
+            ocr_panel_on = 0;
+            return;
+        }
+        /* Keep export gated from mouse-up until this snapshot is applied. */
+        H.mode = OP_PRIVACY;
         H.then = 0;
-        ocr_panel_on = 0;
-        return;
+        SetRectEmpty(&H.sent);
     }
     if (OV_I32(OV_PHASE) != PH_EDIT) {
         ocr_hide(); /* back to choosing: there is no selection to read */
@@ -264,7 +281,7 @@ void ocr_follow(void)
             H.paused = false;
         return;
     }
-    if (!panel_alive()) {
+    if (H.mode != OP_PRIVACY && !panel_alive()) {
         ocr_panel_on = 0;
         return;
     }
@@ -275,6 +292,8 @@ void ocr_follow(void)
         H.paused = false;
     } else {
         ocr_panel_on = 0;
+        if (H.mode == OP_PRIVACY)
+            MessageBoxW(*(HWND *)(O + OV_HWND), T(OCR_FAILED), T(PRIVACY_CAPTURE), MB_ICONERROR);
     }
 }
 
@@ -291,7 +310,7 @@ static bool module_there(void)
  * Asked again for what shows, it goes. */
 static void follow_begin(uint32_t mode)
 {
-    if (ocr_panel_on && H.mode == mode && panel_alive()) {
+    if (mode != OP_PRIVACY && ocr_panel_on && H.mode == mode && panel_alive()) {
         ocr_hide();
         return;
     }
@@ -312,11 +331,47 @@ static void follow_begin(uint32_t mode)
     H.mode = mode;
     ocr_panel_on = 1;
     ocr_follow();
-    capture_note(END_TEXT, NULL, true);
+    if (mode != OP_PRIVACY) capture_note(END_TEXT, NULL, true);
 }
 
 void ocr_panel(void) { follow_begin(OP_PANEL); }
 void ocr_translate(void) { follow_begin(OP_TRANSLATE); }
+void ocr_privacy(void) { follow_begin(OP_PRIVACY); }
+
+bool privacy_waiting(void)
+{
+    return ocr_panel_on && (H.then == 4 || (!H.then && H.mode == OP_PRIVACY));
+}
+
+/* Only the current helper's result for this live selection can create annotations. */
+int privacy_receive(HWND sender, const COPYDATASTRUCT *cd)
+{
+    if (!privacy_waiting() || H.then || !ov_active() || OV_I32(OV_PHASE) != PH_EDIT ||
+        !cd->lpData || cd->cbData < sizeof(uint32_t) || cd->cbData > sizeof(PrivacyMasks) ||
+        (cd->cbData - sizeof(uint32_t)) % sizeof(RECT)) return EXIT_CANCELLED;
+    const PrivacyMasks *m = cd->lpData;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(sender, &pid);
+    AcquireSRWLockShared(&H.lock);
+    bool ours = H.proc && pid && pid == GetProcessId(H.proc);
+    ReleaseSRWLockShared(&H.lock);
+    if (!ours || m->selection != H.serial) return EXIT_CANCELLED;
+    if (OV_I32(OV_DRAG) != DR_NONE || !rect_eq(&H.sent, OV_RC(OV_SEL))) {
+        SetRectEmpty(&H.sent); /* refresh resubmits once the drag ends */
+        return EXIT_CANCELLED;
+    }
+    ocr_panel_on = 0;
+    int count = (cd->cbData - sizeof(uint32_t)) / sizeof(RECT);
+    RECT bounds = {0, 0, H.sent.right - H.sent.left, H.sent.bottom - H.sent.top};
+    for (int i = 0; i < count; ++i) {
+        RECT box = rect_isect(bounds, m->rect[i]);
+        if (rect_empty(&box) || !rect_eq(&box, &m->rect[i])) return EXIT_FAIL;
+    }
+    if (!count) return EXIT_NOTHING;
+    bool applied = ov_privacy_add(m->rect, count, H.sent);
+    refresh();
+    return applied ? EXIT_OK : EXIT_FAIL;
+}
 
 void ocr_copy(void)
 {
@@ -333,7 +388,7 @@ void ocr_then(int mode)
     if (mode == 2) {
         finish(ACT_OCR);
     } else {
-        follow_begin(mode == 3 ? OP_TRANSLATE : OP_PANEL);
+        follow_begin(mode == 4 ? OP_PRIVACY : mode == 3 ? OP_TRANSLATE : OP_PANEL);
         refresh();
     }
 }
@@ -351,6 +406,7 @@ bool ocr_capture_mode(int mode)
         return true;
     }
     H.then = mode;
+    if (mode == 4) ov_auto_copy = 0;
     ocr_panel_on = 1;
     ocr_warm(); /* the module loads while the selection is being made */
     if (!ov_active() && !ov_begin()) {
@@ -404,6 +460,8 @@ typedef struct {
     bool good, table;
     Str plain, tab; /* the text line by line, and as a table when it is one */
     Img image; OcrOut layout;
+    PrivacyMasks *masks;
+    int mask_count;
     WCHAR why[160];
 } Result;
 
@@ -1251,8 +1309,14 @@ static DWORD WINAPI read_thread(void *arg)
     const uint32_t *pic = MapViewOfFile(map, FILE_MAP_READ, 0, 0, (SIZE_T)w->w * w->h * 4);
     OcrOut out;
     POINT mid = {(w->at.left + w->at.right) / 2, (w->at.top + w->at.bottom) / 2};
-    r->good = pic && ocr_run(pic, w->w, w->w, w->h, dpi_scale_at(mid), &out);
-    if (r->good) {
+    r->good = pic && ocr_run(pic, w->w, w->w, w->h, dpi_scale_at(mid), w->op == OP_PRIVACY && !w->whole_line, &out);
+    if (r->good && w->op == OP_PRIVACY) {
+        Img im = {.px = (uint32_t *)pic, .w = w->w, .h = w->h};
+        r->masks = mem_alloc(sizeof *r->masks);
+        r->mask_count = r->masks ? privacy_detect(&im, &out, w->whole_line, r->masks) : -1;
+        r->good = r->mask_count >= 0;
+        ocr_free(&out);
+    } else if (r->good) {
         ocr_text(&out, L' ', &r->plain);
         r->table = ocr_table(&out, pic, w->w, w->w, w->h, &r->tab);
         if ((w->op == OP_TRANSLATE || w->op == OP_PANEL) && img_create(&r->image, w->w, w->h)) {
@@ -1267,6 +1331,26 @@ static DWORD WINAPI read_thread(void *arg)
     CloseHandle(map);
     PostMessageW(U.hub, WM_APP_DONE, 0, (LPARAM)r);
     return 0;
+}
+
+static void privacy_reply(const Wire *wire, PrivacyMasks *masks, int count)
+{
+    uint32_t serial = wire->serial;
+    COPYDATASTRUCT cd = {IPC_PRIVACY, sizeof serial, &serial};
+    if (count > 0) {
+        masks->selection = serial;
+        cd.lpData = masks;
+        cd.cbData += count * sizeof(RECT);
+    }
+    LRESULT rc = SendMessageW(wire->reply, WM_COPYDATA, (WPARAM)U.hub, (LPARAM)&cd);
+    if (rc == IPC_BASE + EXIT_CANCELLED) {
+        if (N.hwnd) ShowWindow(N.hwnd, SW_HIDE);
+        return;
+    }
+    const WCHAR *line = T(OCR_FAILED);
+    if (count >= 0 && rc == IPC_BASE + EXIT_OK) line = T(PRIVACY_REVIEW);
+    if (count == 0 && rc == IPC_BASE + EXIT_NOTHING) line = T(PRIVACY_NONE);
+    notice_show(line, NULL, 2500);
 }
 
 static void job_pump(void)
@@ -1285,6 +1369,7 @@ static void job_pump(void)
         U.running = true;
         SetTimer(U.hub, TIMER_SLOW, 350, NULL);
     } else {
+        if (U.next->op == OP_PRIVACY) privacy_reply(U.next, NULL, -1);
         mem_free(r);
         job_drop(U.next);
     }
@@ -1301,7 +1386,7 @@ static void job_take(Wire *w)
     tr_picture_release(U.picture); U.picture = NULL;
     if (U.translate) EnableWindow(U.translate, FALSE);
     if (w->op == OP_HIDE) {
-        if (U.next && U.next->op == OP_TRANSLATE) {
+        if (U.next && (U.next->op == OP_TRANSLATE || U.next->op == OP_PRIVACY)) {
             job_drop(U.next);
             U.next = NULL;
         }
@@ -1317,6 +1402,10 @@ static void job_take(Wire *w)
         panel_hide(false);
         tr_card_place((HWND)(UINT_PTR)w->owner, w->at);
     } else {
+        if (w->op == OP_PRIVACY) {
+            panel_hide(false);
+            tr_card_hide();
+        }
         N.at.x = (w->at.left + w->at.right) / 2, N.at.y = (w->at.top + w->at.bottom) / 2;
     }
     job_drop(U.next);
@@ -1328,7 +1417,10 @@ static void job_done(Result *r)
 {
     U.running = false;
     KillTimer(U.hub, TIMER_SLOW);
-    if (r->wire.op == OP_PANEL) {
+    if (r->wire.op == OP_PRIVACY) {
+        privacy_reply(&r->wire, r->masks, r->good ? r->mask_count : -1);
+        mem_free(r->masks);
+    } else if (r->wire.op == OP_PANEL) {
         bool newer = U.next && U.next->op == OP_PANEL;
         if (!newer && U.panel && IsWindowVisible(U.panel))
             panel_fill(r);
@@ -1414,7 +1506,7 @@ static int ocr_file(int argc, WCHAR **argv)
     if (argc < 3 || !image_load(argv[2], &img))
         return EXIT_USAGE;
     Str text = {0};
-    bool good = ocr_run(img.px, img.w, img.w, img.h, 1.0f, &out);
+    bool good = ocr_run(img.px, img.w, img.w, img.h, 1.0f, false, &out);
     if (good && !(argc > 3 && arg_eq(argv[3], L"--tab") && ocr_table(&out, img.px, img.w, img.w, img.h, &text)))
         ocr_text(&out, L' ', &text);
     img_destroy(&img);

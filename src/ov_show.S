@@ -1209,6 +1209,9 @@ FUNC finish
         ALLOC FI_FRAME
         ENDPROLOG
         mov ebx, ecx
+        call privacy_waiting
+        test al, al
+        jnz .Lfi_ret
         cmp dword ptr OV(OV_PHASE), PH_SELECT
         jne .Lfi_edit
         mov eax, dword ptr OV(OV_HL + RC_R)

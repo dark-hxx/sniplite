@@ -1,6 +1,7 @@
 /* Fill styles and drawing colors. Capture, rendering and undo still use the
  * overlay's annotations; screen sampling reads the frozen shot, never the UI. */
 #include "ov_style.h"
+#include "privacy.h"
 #include "shot.h"
 #include "lang.h"
 #include <commdlg.h>
@@ -38,6 +39,48 @@ static COLORREF custom_colors[16];
 
 static int get_int(int at) { int v; memcpy(&v, O + at, sizeof v); return v; }
 static void put_int(int at, int v) { memcpy(O + at, &v, sizeof v); }
+
+/* Reserve everything before committing the first mask. Each mask then uses
+ * the normal annotation undo, rendering and export paths. */
+static bool reserve_list(int ptr, int cap, int needed, size_t stride)
+{
+    if (get_int(cap) >= needed) return true;
+    void *items;
+    memcpy(&items, O + ptr, sizeof items);
+    items = mem_grow(items, (size_t)needed * stride);
+    if (!items) return false;
+    memcpy(O + ptr, &items, sizeof items);
+    put_int(cap, needed);
+    return true;
+}
+
+bool ov_privacy_add(const RECT *boxes, int count, RECT selection)
+{
+    extern void commit_anno(OvAnno *a, bool pick);
+    extern void canvas_cover_sel(int mode);
+    if (!reserve_list(OV_ANN, OV_ANN_CAP, get_int(OV_NANN) + count, AN_BYTES) ||
+        !reserve_list(OV_OPS, OV_OPS_CAP, get_int(OV_NOPS) + count, OPR_BYTES)) return false;
+    OvAnno *ann = mem_alloc((size_t)count * sizeof *ann);
+    if (!ann) return false;
+    int n = 0;
+    for (; n < count; ++n) {
+        RECT box = boxes[n];
+        POINT *pt = mem_alloc(2 * sizeof *pt);
+        if (!pt) break;
+        pt[0] = (POINT){selection.left + box.left, selection.top + box.top};
+        pt[1] = (POINT){selection.left + box.right - 1, selection.top + box.bottom - 1};
+        ann[n] = (OvAnno){.tool = T_MOSAIC, .size = privacy_block(box), .pt = pt, .cap = 2, .npt = 2};
+    }
+    if (n == count) canvas_cover_sel(1);
+    bool ready = n == count && O[OV_CANVAS_OK];
+    if (ready) {
+        for (int i = 0; i < count; ++i) commit_anno(&ann[i], false);
+    } else {
+        for (int i = 0; i < n; ++i) mem_free(ann[i].pt);
+    }
+    mem_free(ann);
+    return ready;
+}
 static HWND owner(void) { HWND h; memcpy(&h, O + OV_HWND, sizeof h); return h; }
 static int floor_int(float x) { int n = (int)x; return n - (n > x); }
 

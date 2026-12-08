@@ -62,6 +62,7 @@ Il existe aussi deux versions portables, sans installation : `sniplite_<version>
 | **Ctrl+T** | Épingler la capture à l'écran |
 | **Clic du milieu** | Épingler la capture à l'écran |
 | **Ctrl+O** | Reconnaître le texte de la sélection |
+| **Ctrl+Shift+O** | Capture anonymisée |
 | **Ctrl+Shift+C** | Copier le texte de la sélection |
 | **Ctrl+L** | Capture défilante : faites défiler la page manuellement pour l'assembler |
 | **Ctrl+R** | Saisir la position et la taille de la sélection, ou choisir un préréglage |
@@ -109,6 +110,8 @@ Les parties qui doivent aller vite (capture, composition, dessin et écran de ca
 **Comment récupérer le texte d'une capture ?**
 
 Sélectionnez une zone et cliquez sur le bouton de texte (Ctrl+O) : le texte apparaît dans un panneau à côté de la sélection, où vous pouvez le sélectionner, le modifier et le copier. Un tableau garde ses colonnes et se colle dans un tableur cellule par cellule, ou en Markdown si vous préférez. Ctrl+Shift+C copie le texte directement. Il faut le module de reconnaissance de texte (12 Mo ; les modèles PaddleOCR PP-OCRv6 avec ONNX Runtime, entièrement sur votre ordinateur) : installez-le depuis l'onglet OCR des préférences, cochez-le dans l'installeur, ou prenez la version portable avec OCR. Tant qu'il n'est pas installé, les boutons de texte ne sont pas affichés. F4 et Shift+F4 lancent une capture qui lit ou copie le texte aussitôt.
+
+Choisissez Capture anonymisée dans la zone de notification ou sélectionnez une conversation et appuyez sur Ctrl+Shift+O. Le module OCR local est requis. Dans les conversations privées et de groupe de WeChat et QQ, les avatars, les pseudonymes de groupe et, par défaut, uniquement les données sensibles telles que les numéros de téléphone, les mentions @ et les noms dans les présentations en chinois sont pixelisés. Vérifiez, annulez ou ajoutez des masques avant de copier, enregistrer ou épingler. Les liens HTTP(S) seuls ne déclenchent aucun masque. Pour masquer toute la ligne, choisissez Ligne entière dans Préférences → Capture → Capture anonymisée.
 
 **Comment prélever une couleur ?**
 

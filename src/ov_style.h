@@ -20,6 +20,7 @@ _Static_assert(offsetof(OvAnno, pt) == AN_PT, "annotation points");
 _Static_assert(offsetof(OvAnno, fill) == AN_FILL, "annotation fill");
 
 void ov_style_reset(void);
+bool ov_privacy_add(const RECT *boxes, int count, RECT selection);
 int ov_style_tool_px(int tool);
 int ov_style_prop_size(void);
 void ov_style_wheel(int dir);

@@ -356,6 +356,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
     HWND window = lang_dialog_create(inst, IDD_SETTINGS, NULL, main_proc);
     KillTimer(window, PREF_PREPARE_TIMER);
     check_toolbar();
+    HWND privacy_mode = GetDlgItem(S.page[PG_CAPTURE], PREF_PRIVACY_MODE);
+    check(SendMessageW(privacy_mode, CB_GETCOUNT, 0, 0) == 2 &&
+          SendMessageW(privacy_mode, CB_GETCURSEL, 0, 0) == 0, "Privacy mode should default to keywords");
+    choose(PG_CAPTURE, PREF_PRIVACY_MODE, 1);
+    Config privacy_cfg;
+    config_load(&privacy_cfg);
+    check(privacy_cfg.privacy_whole_line == 1, "Whole-line privacy setting was not saved");
+    click(PG_CAPTURE, IDC_DEFAULTS);
+    config_load(&privacy_cfg);
+    check(!privacy_cfg.privacy_whole_line && SendMessageW(privacy_mode, CB_GETCURSEL, 0, 0) == 0,
+          "Capture defaults should restore keyword privacy mode");
     check_switch_latency();
     choose(PG_RECORD, PREF_REC_FORMAT, REC_FMT_GIF);
     check(!IsWindowEnabled(GetDlgItem(S.page[PG_RECORD], PREF_AUDIO)), "GIF must disable audio selection");

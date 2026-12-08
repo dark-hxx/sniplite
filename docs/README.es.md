@@ -62,6 +62,7 @@ También hay dos versiones portables, sin instalación: `sniplite_<versión>_por
 | **Ctrl+T** | Fijar la captura en pantalla |
 | **Clic central** | Fijar la captura en pantalla |
 | **Ctrl+O** | Reconocer el texto de la selección |
+| **Ctrl+Shift+O** | Captura anonimizada |
 | **Ctrl+Shift+C** | Copiar el texto de la selección |
 | **Ctrl+L** | Captura con desplazamiento: desplaza manualmente para ir uniendo |
 | **Ctrl+R** | Escribir la posición y el tamaño de la selección, o elegir uno predefinido |
@@ -109,6 +110,8 @@ Las partes que deben ser rápidas (captura, composición, dibujo y la pantalla d
 **¿Cómo saco el texto de una captura?**
 
 Selecciona una zona y pulsa el botón de texto (Ctrl+O): el texto aparece en un panel junto a la selección, donde puedes seleccionarlo, editarlo y copiarlo. Una tabla conserva sus columnas y se pega en una hoja de cálculo celda por celda, o como Markdown si lo prefieres. Ctrl+Shift+C copia el texto directamente. Hace falta el módulo de reconocimiento de texto (12 MB; los modelos PaddleOCR PP-OCRv6 con ONNX Runtime, todo en tu equipo): instálalo en la pestaña OCR de los ajustes, márcalo en el instalador o usa la versión portable con OCR. Mientras no esté instalado, los botones de texto no se muestran. F4 y Shift+F4 inician una captura que lee o copia el texto al momento.
+
+Seleccione Captura anonimizada en la bandeja o marque una conversación y pulse Ctrl+Shift+O. Requiere el módulo OCR local. En los chats privados y de grupo de WeChat y QQ se pixelan los avatares, los nombres de los participantes y, por defecto, solo los datos detectados, como teléfonos, menciones @ o nombres en presentaciones en chino. Revise, deshaga o añada máscaras antes de copiar, guardar o fijar la imagen. Los enlaces HTTP(S) por sí solos no activan una máscara. Puede elegir Línea completa en Preferencias → Captura → Captura anonimizada.
 
 **¿Cómo cojo un color?**
 

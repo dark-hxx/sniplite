@@ -399,6 +399,10 @@ static int compose_page(int which, int width, bool create)
         line_switch(f, IDC_EXIT_ASK, T(C_EXIT_ASK), 0);
         line_pair_text(f, IDC_DETECT_LABEL, T(C_DETECT), IDC_DETECT, ROW_COMBO);
         card_close(f);
+        head(f, T(PRIVACY_CAPTURE));
+        card_open(f);
+        line_pair_text(f, P_PRIVACY_LABEL, T(PRIVACY_BODY), PREF_PRIVACY_MODE, ROW_COMBO);
+        card_close(f);
         head(f, T(C_MODE));
         card_open(f);
         line_radio(f, IDC_DXGI, T(C_DXGI));

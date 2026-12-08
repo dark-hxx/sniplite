@@ -595,6 +595,7 @@ typedef struct {
     int *map;     /* resize_map's two arrays */
     int mapcap;
     Str chars;    /* the text of the lines this thread read */
+    Str centers;
 } Scratch;
 
 /* One line of the picture as the recognizer's input: its box scaled to REC_H high and
@@ -659,7 +660,7 @@ static void add_utf8(Str *s, const char *u, int len)
 /* The recognizer's answer for one line (T steps of C probabilities) as text: the best
  * character of every step, without repeats and blanks. Returns the mean probability
  * of the characters kept, 0 when there are none. */
-static float decode(const float *p, int T, int C, Str *s)
+static float decode(const float *p, int T, int C, Str *s, Str *centers, float position_scale)
 {
     int last = 0, kept = 0;
     float sum = 0, one = 0;
@@ -670,10 +671,15 @@ static float decode(const float *p, int T, int C, Str *s)
         float best;
         int at = argmax(p, C, probabilities, &best);
         if (at && at != last) { /* 0 is the blank */
+            int before = s->n;
             if (at <= G.ndict)
                 add_utf8(s, G.dict + G.dict_at[at - 1], G.dict_at[at] - G.dict_at[at - 1] - 1);
             else
                 str_addn(s, L" ", 1); /* the entry after the list is the space */
+            if (centers) {
+                WCHAR x = (WCHAR)MINI(65535.f, (t + 0.5f) * position_scale);
+                for (int k = before; k < s->n; ++k) str_addn(centers, &x, 1);
+            }
             sum += best;
             kept++;
         }
@@ -690,6 +696,7 @@ typedef struct {
     const Box *box;
     OcrLine *slot; /* one per box; .row holds the reading thread until the texts are merged */
     Scratch scratch[REC_WORKERS];
+    bool locate_chars;
     volatile LONG next, worker;
     bool good;
 } Reading;
@@ -724,12 +731,13 @@ static bool read_one(Reading *j, int at, int who)
     OcrLine *ln = &j->slot[at];
     int steps = MINI((int)dims[1], (int)((int64_t)rw * dims[1] / W) + 2); /* the rest is padding */
     ln->text = sc->chars.n;
-    ln->score = decode(p, steps, (int)dims[2], &sc->chars);
+    ln->score = decode(p, steps, (int)dims[2], &sc->chars, j->locate_chars ? &sc->centers : NULL,
+                       65535.f * W / ((float)dims[1] * rw));
     ln->len = sc->chars.n - ln->text;
     ln->row = who;
     ln->rc = (RECT){b->l, b->t, b->r, b->b};
     G.o.ReleaseValue(res);
-    return true;
+    return !j->locate_chars || sc->centers.n == sc->chars.n || fail(L"out of memory");
 }
 
 static DWORD WINAPI read_thread(void *arg)
@@ -746,7 +754,7 @@ static DWORD WINAPI read_thread(void *arg)
     return 0;
 }
 
-static bool read_lines(const uint32_t *px, int stride, const Box *box, int nbox, OcrOut *out)
+static bool read_lines(const uint32_t *px, int stride, const Box *box, int nbox, bool locate_chars, OcrOut *out)
 {
     Reading *j = mem_alloc(sizeof *j);
     out->line = mem_alloc((size_t)nbox * sizeof(OcrLine));
@@ -759,6 +767,7 @@ static bool read_lines(const uint32_t *px, int stride, const Box *box, int nbox,
         return fail(L"out of memory");
     }
     j->px = px, j->stride = stride, j->nbox = nbox, j->box = box, j->good = true;
+    j->locate_chars = locate_chars;
     HANDLE th[REC_WORKERS];
     int nth = 0, want = MINI(G.workers, nbox) - 1;
     for (; nth < want; nth++)
@@ -778,7 +787,8 @@ static bool read_lines(const uint32_t *px, int stride, const Box *box, int nbox,
         *o = *ln;
         o->text = out->chars.n;
         str_addn(&out->chars, j->scratch[ln->row].chars.p + ln->text, ln->len);
-        if (out->chars.n != o->text + o->len)
+        if (locate_chars) str_addn(&out->centers, j->scratch[ln->row].centers.p + ln->text, ln->len);
+        if (out->chars.n != o->text + o->len || (locate_chars && out->centers.n != out->chars.n))
             j->good = fail(L"out of memory");
     }
     bool good = j->good;
@@ -786,6 +796,7 @@ static bool read_lines(const uint32_t *px, int stride, const Box *box, int nbox,
         mem_free(j->scratch[i].t);
         mem_free(j->scratch[i].map);
         str_free(&j->scratch[i].chars);
+        str_free(&j->scratch[i].centers);
     }
     mem_free(j->slot);
     mem_free(j);
@@ -863,7 +874,7 @@ static bool ready(void)
 }
 
 /* one picture, looked at as a whole; its lines as they were found, not yet in reading order */
-static bool run_band(const uint32_t *px, int stride, int w, int h, float screen, OcrOut *out)
+static bool run_band(const uint32_t *px, int stride, int w, int h, float screen, bool locate_chars, OcrOut *out)
 {
     memset(out, 0, sizeof *out);
     if (!ready())
@@ -892,7 +903,7 @@ static bool run_band(const uint32_t *px, int stride, int w, int h, float screen,
     mem_free(d.t);
     out->ms_find = now_ms() - t0;
     if (good && nbox)
-        good = read_lines(px, stride, box, nbox, out);
+        good = read_lines(px, stride, box, nbox, locate_chars, out);
     mem_free(box);
     if (!good)
         ocr_free(out);
@@ -907,18 +918,18 @@ static bool run_band(const uint32_t *px, int stride, int w, int h, float screen,
 #define BAND_AREA 1500000
 #define BAND_LAP 160
 
-bool ocr_run(const uint32_t *px, int stride, int w, int h, float screen, OcrOut *out)
+bool ocr_run(const uint32_t *px, int stride, int w, int h, float screen, bool locate_chars, OcrOut *out)
 {
     int band = CLAMPI(BAND_AREA / MAXI(w, 1), 512, 2400);
     if (h <= band + BAND_LAP)
-        return run_band(px, stride, w, h, screen, out) && arrange(out);
+        return run_band(px, stride, w, h, screen, locate_chars, out) && arrange(out);
     memset(out, 0, sizeof *out);
     int cap = 0;
     for (int y0 = 0;; y0 += band - BAND_LAP) {
         int y1 = MINI(y0 + band, h);
         bool last = y1 == h;
         OcrOut part;
-        if (!run_band(px + (size_t)y0 * stride, stride, w, y1 - y0, screen, &part)) {
+        if (!run_band(px + (size_t)y0 * stride, stride, w, y1 - y0, screen, locate_chars, &part)) {
             ocr_free(out);
             return false;
         }
@@ -931,8 +942,9 @@ bool ocr_run(const uint32_t *px, int stride, int w, int h, float screen, OcrOut 
             ln.rc.top += y0, ln.rc.bottom += y0;
             ln.text = out->chars.n;
             str_addn(&out->chars, part.chars.p + part.line[i].text, ln.len);
+            if (locate_chars) str_addn(&out->centers, part.centers.p + part.line[i].text, ln.len);
             OcrLine *more = out->line;
-            if (out->chars.n != ln.text + ln.len)
+            if (out->chars.n != ln.text + ln.len || (locate_chars && out->centers.n != out->chars.n))
                 more = NULL;
             else if (out->n == cap)
                 more = mem_grow(out->line, (size_t)(cap = cap ? cap * 2 : 256) * sizeof(OcrLine));
@@ -966,6 +978,7 @@ void ocr_free(OcrOut *o)
 {
     mem_free(o->line);
     str_free(&o->chars);
+    str_free(&o->centers);
     o->line = NULL;
     o->n = 0;
 }

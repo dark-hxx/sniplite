@@ -1401,6 +1401,11 @@ FUNC on_key
         mov ecx, ACT_GIF
         jmp .Lky_finish
 .Lky_ocr:
+        test r12d, r12d
+        jz 1f
+        call ocr_privacy
+        jmp .Lky_refresh
+1:
         call ocr_panel                  /* the text panel, shown or hidden */
         jmp .Lky_refresh
 .Lky_copy:

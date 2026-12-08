@@ -787,6 +787,7 @@ static const Shortcut kShortcuts[] = {
     {0, S_SC_SAVE, L"Ctrl+S", 0, 0},
     {0, S_SC_PIN, L"Ctrl+T", 0, 0},
     {0, S_SC_OCR, L"Ctrl+O", 0, 0},
+    {0, S_PRIVACY_CAPTURE, L"Ctrl+Shift+O", 0, 0},
     {0, S_PM_OCR, L"Ctrl+Shift+C", 0, 0},
     {0, S_SC_LONG, L"Ctrl+L", 0, 0},
     {0, S_SC_SIZE, L"Ctrl+R", 0, 0},
@@ -1272,7 +1273,7 @@ static void page_command(HWND page, int id, int code, HWND ctl)
         return;
     }
     int *choice = id == IDC_THEME ? &S.cfg.theme : id == IDC_DETECT ? &S.cfg.detect : id == IDC_NAME ? &S.cfg.name
-                 : id == IDC_APP_TITLE ? &S.cfg.app_title : NULL;
+                 : id == IDC_APP_TITLE ? &S.cfg.app_title : id == PREF_PRIVACY_MODE ? &S.cfg.privacy_whole_line : NULL;
     if (choice) { /* a list of a setting's values, in their order */
         int i = (int)SendMessageW(ctl, CB_GETCURSEL, 0, 0);
         if (code == CBN_SELCHANGE && i >= 0) {
@@ -1479,6 +1480,8 @@ static void page_command(HWND page, int id, int code, HWND ctl)
             S.cfg.gdi = d.gdi;
             CheckRadioButton(page, IDC_DXGI, IDC_GDI, d.gdi ? IDC_GDI : IDC_DXGI);
             S.cfg.detect = d.detect;
+            S.cfg.privacy_whole_line = d.privacy_whole_line;
+            SendDlgItemMessageW(page, PREF_PRIVACY_MODE, CB_SETCURSEL, d.privacy_whole_line, 0);
             SendDlgItemMessageW(page, IDC_DETECT, CB_SETCURSEL, (WPARAM)d.detect, 0);
             S.cfg.exit_ask = d.exit_ask;
             CheckDlgButton(page, IDC_EXIT_ASK, d.exit_ask ? BST_CHECKED : BST_UNCHECKED);
@@ -2251,6 +2254,9 @@ static void populate_page(int i)
         for (int k = 0; k <= DETECT_ELEMENTS; k++)
             SendDlgItemMessageW(p, IDC_DETECT, CB_ADDSTRING, 0, (LPARAM)g_tr[S_C_DETECT_CONTROLS + k]);
         SendDlgItemMessageW(p, IDC_DETECT, CB_SETCURSEL, S.cfg.detect, 0);
+        SendDlgItemMessageW(p, PREF_PRIVACY_MODE, CB_ADDSTRING, 0, (LPARAM)T(PRIVACY_KEYWORDS));
+        SendDlgItemMessageW(p, PREF_PRIVACY_MODE, CB_ADDSTRING, 0, (LPARAM)T(PRIVACY_LINE));
+        SendDlgItemMessageW(p, PREF_PRIVACY_MODE, CB_SETCURSEL, S.cfg.privacy_whole_line, 0);
         for (int k = 0; k < 2; k++)
             SendDlgItemMessageW(p, IDC_APP_TITLE, CB_ADDSTRING, 0, (LPARAM)g_tr[S_C_APP_PROGRAM + k]);
         SendDlgItemMessageW(p, IDC_APP_TITLE, CB_SETCURSEL, S.cfg.app_title, 0);

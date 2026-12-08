@@ -359,6 +359,7 @@ bool config_load(Config *c)
     GetPrivateProfileStringW(L"sniplite", L"capture", L"dxgi", v, COUNTOF(v), path);
     c->gdi = arg_eq(v, L"gdi");
     load_toolbar(&c->toolbar, path);
+    c->privacy_whole_line = GetPrivateProfileIntW(L"sniplite", L"privacy_whole_line", 0, path) == 1;
     c->tray = GetPrivateProfileIntW(L"sniplite", L"tray", 1, path) != 0;
     c->pin_top = GetPrivateProfileIntW(L"sniplite", L"pin_top", 1, path) != 0;
     c->pin_text = GetPrivateProfileIntW(L"sniplite", L"pin_text", 1, path) != 0;
@@ -413,6 +414,7 @@ bool config_save(const Config *c)
     str_addf(&s, L"block_fullscreen=%d\r\nblock_apps=%s\r\n", c->block_fullscreen ? 1 : 0, c->block_apps);
     str_addf(&s, L"capture=%s\r\ntray=%d\r\nauto_update=%d\r\npin_top=%d\r\npin_text=%d\r\n", c->gdi ? L"gdi" : L"dxgi",
              c->tray ? 1 : 0, c->auto_update ? 1 : 0, c->pin_top ? 1 : 0, c->pin_text ? 1 : 0);
+    str_addf(&s, L"privacy_whole_line=%d\r\n", c->privacy_whole_line);
     str_add(&s, L"toolbar_tools=");
     for (int i = 0; i < COUNTOF(c->toolbar.order); i++) {
         int tool = c->toolbar.order[i];

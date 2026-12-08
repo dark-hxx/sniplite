@@ -16,6 +16,7 @@ typedef struct {
     OcrLine *line; /* in reading order */
     int n;
     Str chars;
+    Str centers;   /* optional CTC positions, one normalized 0..65535 coordinate per UTF-16 unit */
     double ms_find, ms_read; /* finding the lines, reading them */
 } OcrOut;
 
@@ -42,7 +43,7 @@ bool ocr_load(const WCHAR *dir, int threads);
 /* screen: the scaling of the screen the picture was taken from (1 = 100%, 2 = 200%);
  * the text of a scaled-up screen is big, so the lines may be looked for in a smaller
  * copy, which is faster. They are always read from the picture as given. */
-bool ocr_run(const uint32_t *px, int stride, int w, int h, float screen, OcrOut *out);
+bool ocr_run(const uint32_t *px, int stride, int w, int h, float screen, bool locate_chars, OcrOut *out);
 
 /* ocr_ui.c, the background program's side: what the user asks for. All of it is done
  * by a helper process (sniplite.exe --ocr) that also owns the windows. */
@@ -50,7 +51,7 @@ extern uint8_t ocr_panel_on; /* the text panel shows, or a text capture waits fo
 extern uint8_t ocr_there;    /* the module is installed: the text buttons and menu entries show */
 void ocr_refresh(void);      /* look again whether it is (at start, after the preferences) */
 void ocr_capture(bool copy); /* a capture for its text, from a hotkey or the command line */
-bool ocr_capture_mode(int mode); /* 1 panel, 2 clipboard, 3 translate */
+bool ocr_capture_mode(int mode); /* 1 panel, 2 clipboard, 3 translate, 4 privacy masks */
 void ocr_then(int mode);     /* WM_APP_OCR_THEN: its selection is made */
 void ocr_warm(void);   /* about to be asked: have the helper and the module ready */
 void ocr_panel(void);  /* the panel with the selection's text, beside it; again hides it */
@@ -58,6 +59,9 @@ void ocr_follow(void); /* the selection may have changed: read it again */
 void ocr_hide(void);   /* the capture ends or does something else */
 void ocr_copy(void);   /* the selection's text to the clipboard */
 void ocr_translate(void); /* the selection's picture translated in place, a card beside it; again hides it */
+void ocr_privacy(void);
+bool privacy_waiting(void);
+int privacy_receive(HWND sender, const COPYDATASTRUCT *cd);
 /* The text of any picture. beside: where on the screen what it shows is. With an owner
  * window the text comes in the panel, beside that place and above the owner; without,
  * it goes to the clipboard. False when the module is missing (the preferences open) or the

@@ -31,6 +31,7 @@
 #define EXIT_PENDING (IPC_PENDING - IPC_BASE) /* cmd_run: the answer comes when the capture is over */
 #define WM_APP_REC_DONE (WM_APP + 7) /* wParam 1: the helper could not be started; else lParam = RecDone* */
 #define TIMER_MENU_CAPTURE 1
+#define TIMER_MENU_PRIVACY 9
 #define TIMER_UPDATE 2
 #define TIMER_THEME 3 /* a theme that changed during a capture waits for its end */
 #define TIMER_FRONT 4 /* the window in front, looked at again (front_check) */
@@ -74,6 +75,7 @@ static struct {
 } D;
 
 uint8_t ov_auto_copy;
+bool capture_privacy_whole_line(void) { return D.cfg.privacy_whole_line != 0; }
 extern uint8_t O[];                          /* the capture's state, laid out as ov_layout.inc says */
 extern const uint32_t kPalLight[], kPalDark[]; /* the colors of the capture's bars (ov_base.S), by P_* */
 extern const uint32_t *ui_pal;
@@ -1091,6 +1093,7 @@ static int cmd_run(int argc, WCHAR **argv, const WCHAR *cwd, Str *out)
 
 static LRESULT ipc_handle(HWND h, HWND reply, const COPYDATASTRUCT *cd)
 {
+    if (cd && cd->dwData == IPC_PRIVACY) return IPC_BASE + privacy_receive(reply, cd);
     if (cd && cd->dwData == IPC_PIN) return IPC_BASE + (pin_receive(cd) ? EXIT_OK : EXIT_FAIL);
     if (!cd || cd->dwData != IPC_REQ || cd->cbData < sizeof(WCHAR) || cd->cbData > 256 * 1024)
         return 0;
@@ -2072,7 +2075,8 @@ enum {
     TM_REC_END,
     TM_TRANSLATE,
     TM_TRANSLATE_CLIP,
-    TM_TRANSLATE_CAPTURE
+    TM_TRANSLATE_CAPTURE,
+    TM_PRIVACY
 };
 
 #define TIMER_TRAY_RECORD 8
@@ -2110,6 +2114,7 @@ static HMENU tray_build_menu(HWND *recorder_out, int *state_out)
     if (!m)
         return NULL;
     menu_item(m, TM_CAPTURE, T(M_CAPTURE), HK_CAPTURE, true);
+    menu_item(m, TM_PRIVACY, T(PRIVACY_CAPTURE), 0, true);
     menu_item(m, TM_PIN, T(M_PIN), HK_PIN, true);
     menu_item(m, TM_PICK, T(SC_PICKER), HK_PICK, true);
     menu_item(m, TM_RECORD, T(SC_REC), HK_RECORD, !g_rec_busy);
@@ -2171,6 +2176,9 @@ static void tray_menu(POINT at)
     PostMessageW(D.hwnd, WM_NULL, 0, 0);
     DestroyMenu(m);
     switch (cmd) {
+    case TM_PRIVACY:
+        SetTimer(D.hwnd, TIMER_MENU_PRIVACY, 200, NULL);
+        break;
     case TM_CAPTURE: /* let the menu's fade-out finish so it is not in the screenshot */
         SetTimer(D.hwnd, TIMER_MENU_CAPTURE, 200, NULL);
         break;
@@ -2295,7 +2303,10 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
                 EndMenu();
             return 0;
         }
-        if (wp == TIMER_MENU_CAPTURE) {
+        if (wp == TIMER_MENU_PRIVACY) {
+            KillTimer(h, TIMER_MENU_PRIVACY);
+            ocr_capture_mode(4);
+        } else if (wp == TIMER_MENU_CAPTURE) {
             KillTimer(h, TIMER_MENU_CAPTURE);
             if (!ov_active())
                 ov_begin();

@@ -62,6 +62,7 @@ Dazu gibt es zwei portable Versionen ohne Installation: `sniplite_<Version>_port
 | **Ctrl+T** | Aufnahme anheften |
 | **Mittelklick** | Aufnahme anheften |
 | **Ctrl+O** | Text der Auswahl erkennen |
+| **Ctrl+Shift+O** | Anonymisierter Screenshot |
 | **Ctrl+Shift+C** | Text der Auswahl kopieren |
 | **Ctrl+L** | Scrollaufnahme: manuell scrollen zum Zusammensetzen |
 | **Ctrl+R** | Position und Größe der Auswahl eingeben oder eine Vorgabe wählen |
@@ -109,6 +110,8 @@ Die Teile, die schnell sein müssen (Aufnahme, Komposition, Zeichnen und Aufnahm
 **Wie bekomme ich den Text aus einem Screenshot?**
 
 Einen Bereich auswählen und auf die Text-Schaltfläche klicken (Ctrl+O): Der Text erscheint in einem Feld neben der Auswahl und lässt sich markieren, bearbeiten und kopieren. Eine Tabelle behält ihre Spalten und landet in einer Tabellenkalkulation Zelle für Zelle, auf Wunsch auch als Markdown. Ctrl+Shift+C kopiert den Text sofort. Dafür braucht es das Texterkennungsmodul (12 MB; PaddleOCR-Modelle PP-OCRv6 mit ONNX Runtime, vollständig auf dem eigenen Computer): auf der Seite OCR der Einstellungen installieren, im Installer ankreuzen oder die portable Version mit OCR nehmen. Solange es fehlt, werden die Text-Schaltflächen nicht angezeigt. F4 und Shift+F4 starten eine Aufnahme, die den Text sofort erkennt oder kopiert.
+
+Wählen Sie im Infobereich „Anonymisierter Screenshot“ oder markieren Sie den Chat und drücken Sie Ctrl+Shift+O. Das lokale OCR-Modul wird benötigt. In Einzel- und Gruppenchats von WeChat und QQ werden Profilbilder, Anzeigenamen in Gruppen sowie standardmäßig nur die erkannten Telefonnummern, @Erwähnungen oder Namen in chinesischen Vorstellungen verpixelt. Vor dem Kopieren, Speichern oder Anheften können Sie einzelne Bereiche prüfen, rückgängig machen oder ergänzen. HTTP(S)-Links allein lösen keine Verpixelung aus. Unter Einstellungen → Aufnahme → Anonymisierter Screenshot lässt sich die ganze Zeile auswählen.
 
 **Wie nehme ich eine Farbe auf?**
 

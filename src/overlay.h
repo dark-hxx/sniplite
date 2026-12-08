@@ -12,6 +12,7 @@ typedef struct {
 } OvTiming;
 
 extern uint8_t ov_auto_copy;
+bool capture_privacy_whole_line(void);
 bool ov_init(HINSTANCE inst, HWND daemon);
 bool ov_begin(void);      /* start an interactive capture; false if busy or failed */
 bool ov_begin_pick(void); /* the color picker: the same overlay, no selection */

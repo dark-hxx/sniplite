@@ -1114,6 +1114,19 @@ X(PM_TOP, "置顶这个贴图", "置頂這張貼圖", "This pin on top", "この
   "Cette épingle au premier plan", "Diesen Pin im Vordergrund", "Esta imagen siempre visible")
 
 /* ---- text recognition (ocr.c) ---- */
+X(PRIVACY_CAPTURE, "隐私截图", "隱私截圖", "Privacy screenshot", "プライバシー保護スクリーンショット", "개인정보 가림 캡처",
+  "Capture anonymisée", "Anonymisierter Screenshot", "Captura anonimizada")
+X(PRIVACY_BODY, "敏感正文遮挡范围", "敏感內文遮蔽範圍", "Sensitive message text", "本文のマスク範囲", "민감한 본문 가림 범위",
+  "Texte sensible à masquer", "Sensible Textstellen", "Texto sensible que se oculta")
+X(PRIVACY_KEYWORDS, "仅关键字", "僅關鍵字", "Keywords only", "キーワードのみ", "키워드만",
+  "Mots-clés seuls", "Nur Schlüsselwörter", "Solo palabras clave")
+X(PRIVACY_LINE, "整行", "整行", "Whole line", "行全体", "줄 전체", "Ligne entière", "Ganze Zeile", "Línea completa")
+X(PRIVACY_REVIEW, "已添加马赛克，请检查后导出", "已加上馬賽克，請檢查後匯出", "Masks added. Review before sharing.",
+  "モザイクを追加しました。共有前にご確認ください", "가림 처리했습니다. 공유 전에 확인하세요.",
+  "Masques ajoutés. Vérifiez avant de partager.", "Verpixelung vor dem Teilen prüfen.", "Revise las zonas pixeladas antes de compartir.")
+X(PRIVACY_NONE, "未找到可自动遮挡的区域，请检查选区", "未找到可自動遮蔽的區域，請檢查選取範圍", "No masks found. Check the selection.",
+  "マスク対象が見つかりません。選択範囲をご確認ください", "가릴 영역을 찾지 못했습니다. 선택 영역을 확인하세요.",
+  "Aucune zone détectée. Vérifiez la sélection.", "Keine Bereiche erkannt. Auswahl prüfen.", "No se detectaron zonas. Revise la selección.")
 X(OCR_WORKING, "正在识别...", "正在辨識...", "Reading the text...", "読み取り中...", "인식 중...",
   "Lecture du texte...", "Text wird erkannt...", "Leyendo el texto...")
 X(OCR_COPIED, "文字已复制", "文字已複製", "Text copied", "テキストをコピーしました", "텍스트 복사됨", "Texte copié",

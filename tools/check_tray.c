@@ -73,7 +73,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
                        "Resume action does not match recorder state");
             tray_check((GetMenuState(menu, TM_REC_END, MF_BYCOMMAND) != (UINT)-1) == (state != REC_IDLE),
                        "Stop action does not match recorder state");
-            HMENU rulers = GetSubMenu(menu, state ? 6 : 4);
+            tray_check(GetMenuState(menu, TM_PRIVACY, MF_BYCOMMAND) != (UINT)-1, "Privacy capture is missing");
+            HMENU rulers = GetSubMenu(menu, state ? 7 : 5);
             tray_check(rulers && GetMenuItemCount(rulers) == 3, "Fork ruler submenu is missing");
             tray_check((GetMenuState(rulers, TM_EDGE_RULER, MF_BYCOMMAND) & MF_CHECKED) == (fixture_edge ? MF_CHECKED : 0),
                        "Edge ruler checkmark is incorrect");

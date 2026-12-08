@@ -62,6 +62,7 @@ There are two portable versions too, with nothing to install: `sniplite_<version
 | **Ctrl+T** | Pin the capture to the screen |
 | **Middle click** | Pin the capture to the screen |
 | **Ctrl+O** | Recognize the text of the selection |
+| **Ctrl+Shift+O** | Privacy screenshot |
 | **Ctrl+Shift+C** | Copy the text of the selection |
 | **Ctrl+L** | Long screenshot: scroll the page manually to stitch |
 | **Ctrl+R** | Type in the selection's position and size, or pick a preset |
@@ -109,6 +110,8 @@ The parts that have to be fast (capture, composition, drawing and the capture ov
 **How do I get the text out of a screenshot?**
 
 Select an area and click the text button (Ctrl+O): the text appears in a panel beside the selection, where you can select, edit and copy it. A table keeps its columns and pastes into a spreadsheet as cells, or as Markdown if you prefer. Ctrl+Shift+C copies the text straight away. It needs the text recognition module (12 MB; PaddleOCR PP-OCRv6 models on ONNX Runtime, running entirely on your computer): install it on the OCR page of Settings, tick it in the installer, or use the portable version with OCR. Until it is installed, the text buttons are not shown. F4 and Shift+F4 start a capture that reads or copies the text right away.
+
+Choose Privacy screenshot from the tray, or select a chat and press Ctrl+Shift+O. With the local OCR module installed, sniplite pixelates avatars, group sender names and, by default, only sensitive values such as phone numbers, @mentions and names in Chinese introductions in WeChat and QQ direct and group chats. Review the selection, undo individual masks or add more with the mosaic tool before copying, saving or pinning. HTTP(S) links alone do not trigger a mask. In Settings → Capture → Privacy screenshot, select Whole line to cover the entire matching line.
 
 **How do I take a long screenshot?**
 
