@@ -127,17 +127,24 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
         return settings_main(inst, NULL);
     helper_init(inst);
     if (wcsstr(GetCommandLineW(), L"--render")) {
+        S.portable = false; /* the installed pages show every control */
         for (int theme = THEME_LIGHT; theme <= THEME_DARK; theme++) {
             config_defaults(&S.cfg);
             S.cfg.theme = theme;
             S.saved = S.cfg;
             HWND window = lang_dialog_create(inst, IDD_SETTINGS, NULL, main_proc);
             KillTimer(window, PREF_PREPARE_TIMER);
-            render_window(window, theme == THEME_LIGHT ? L"general-light.bmp" : L"general-dark.bmp");
-            select_page(PG_RECORD);
-            render_window(window, theme == THEME_LIGHT ? L"record-light.bmp" : L"record-dark.bmp");
-            select_page(PG_HOTKEYS);
-            render_window(window, theme == THEME_LIGHT ? L"hotkeys-light.bmp" : L"hotkeys-dark.bmp");
+            static const WCHAR *const names[PG_COUNT] = {
+                [PG_GENERAL] = L"general", [PG_CAPTURE] = L"capture", [PG_PIN] = L"pin",
+                [PG_RECORD] = L"record",   [PG_PICKER] = L"picker",   [PG_OCR] = L"ocr",
+                [PG_TRANSLATE] = L"translate", [PG_HOTKEYS] = L"hotkeys", [PG_UPDATE] = L"update",
+                [PG_ABOUT] = L"about"};
+            for (int page = 0; page < PG_COUNT; page++) {
+                WCHAR file[64];
+                select_page(page);
+                wsprintfW(file, L"%s-%s.bmp", names[page], theme == THEME_LIGHT ? L"light" : L"dark");
+                render_window(window, file);
+            }
             DestroyWindow(window);
             pump();
         }

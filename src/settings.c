@@ -239,15 +239,16 @@ static void draw_key_field(HWND h, HDC dc)
     RECT r;
     GetClientRect(h, &r);
     bool focus = GetFocus() == h;
-    FillRect(dc, &r, style.paper_brush);
-    RECT face = r;
-    InflateRect(&face, -1, -1);
-    shape(dc, face, dip(h, 10), style.field);
-    ink_wave(h, dc, face, style.field);
-    if (focus) {
-        RECT line = {dip(h, 8), r.bottom - dip(h, 3), r.right - dip(h, 8), r.bottom - dip(h, 2)};
-        shape(dc, line, 1, style.ink);
-    }
+    COLORREF bg = ground(h), face = bg == style.card ? style.field : style.card;
+    SetDCBrushColor(dc, bg);
+    FillRect(dc, &r, GetStockObject(DC_BRUSH));
+    float rad = (float)dip(h, 7), ring = focus || f->rec ? MAXI(2.f, dip(h, 2)) : style.high ? 1.f : 0.f;
+    if (ring > 0.f) {
+        px_round(0.f, 0.f, (float)r.right, (float)r.bottom, rad, focus || f->rec ? style.accent : style.ink);
+        px_round(ring, ring, r.right - ring, r.bottom - ring, rad - ring, face);
+    } else
+        px_round(0.f, 0.f, (float)r.right, (float)r.bottom, rad, face);
+    ink_wave(h, dc, r, face);
     WCHAR t[64];
     COLORREF tc = style.ink;
     if (f->rec) {
@@ -261,7 +262,7 @@ static void draw_key_field(HWND h, HDC dc)
         } else {
             lstrcpynW(t, T(HKF_PRESS), COUNTOF(t));
         }
-        tc = style.ink;
+        tc = style.high ? style.ink : style.accent;
     } else if (f->vk) {
         hotkey_format(f->mod, f->vk, t);
     } else {
@@ -271,7 +272,7 @@ static void draw_key_field(HWND h, HDC dc)
     int hk = GetDlgCtrlID(h) - IDC_HK_FIELD1 + 1;
     if (!f->rec && hk > 0 && hk < HK_COUNT && f->vk && S.state[hk] == 0) {
         lstrcatW(t, L"  !");
-        tc = style.high ? style.ink : RGB(169, 74, 44);
+        tc = style.high ? style.ink : style.dark ? RGB(255, 105, 97) : RGB(215, 0, 21);
     }
     HGDIOBJ of = SelectObject(dc, f->font ? (HGDIOBJ)f->font : GetStockObject(DEFAULT_GUI_FONT));
     SetBkMode(dc, TRANSPARENT);
@@ -1461,17 +1462,26 @@ static INT_PTR CALLBACK page_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         }
         break;
     }
+    case WM_ERASEBKGND:
+        paint_deck(h, (HDC)wp);
+        SetWindowLongPtrW(h, DWLP_MSGRESULT, 1);
+        return TRUE;
     case WM_CTLCOLORDLG:
         return (INT_PTR)style.paper_brush;
     case WM_CTLCOLOREDIT:
         SetTextColor((HDC)wp, style.ink);
         SetBkColor((HDC)wp, style.high ? GetSysColor(COLOR_WINDOW) : style.field);
         return (INT_PTR)style.field_brush;
-    case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORLISTBOX:
         SetTextColor((HDC)wp, style.ink);
-        SetBkColor((HDC)wp, style.paper);
-        return (INT_PTR)style.paper_brush;
+        SetBkColor((HDC)wp, style.card);
+        return (INT_PTR)style.card_brush;
+    case WM_CTLCOLORSTATIC: {
+        bool card = ground((HWND)lp) == style.card;
+        SetTextColor((HDC)wp, GetWindowLongPtrW((HWND)lp, GWLP_USERDATA) == LOOK_MUTED ? style.muted : style.ink);
+        SetBkColor((HDC)wp, card ? style.card : style.paper);
+        return (INT_PTR)(card ? style.card_brush : style.paper_brush);
+    }
     case WM_COMMAND:
         page_command(h, LOWORD(wp), HIWORD(wp), (HWND)lp);
         return TRUE;
@@ -1669,9 +1679,9 @@ static LRESULT CALLBACK scrollbar_style(HWND h, UINT m, WPARAM w, LPARAM l, UINT
         SCROLLBARINFO thumb = {sizeof thumb};
         if (scroll_info(SB_VERT, &info) && GetScrollBarInfo(h, OBJID_CLIENT, &thumb) &&
             thumb.xyThumbBottom > thumb.xyThumbTop) {
-            int width = MAXI(2, dip(h, 3));
+            int width = MAXI(2, dip(h, 4));
             RECT track = {(r.right - width) / 2, thumb.xyThumbTop, (r.right + width) / 2, thumb.xyThumbBottom};
-            shape(dc, track, width, tone(style.paper, style.ink, 90));
+            shape(dc, track, width, tone(style.paper, style.ink, 70));
         }
         if (m == WM_PAINT)
             EndPaint(h, &ps);
@@ -1724,7 +1734,7 @@ static LRESULT CALLBACK scroll_control(HWND h, UINT m, WPARAM wp, LPARAM lp, UIN
 static void populate_page(int i);
 static int rail_width(HWND h, int width)
 {
-    return MINI(dip(h, 146), MAXI(dip(h, 84), width / 4));
+    return MINI(dip(h, 190), MAXI(dip(h, 84), width * 28 / 100));
 }
 
 static void layout_pages(void)
@@ -1734,9 +1744,9 @@ static void layout_pages(void)
     RECT r;
     GetClientRect(S.dlg, &r);
     int w = r.right, ht = r.bottom, nav = rail_width(S.dlg, w);
-    int row = MINI(dip(S.dlg, 39), MAXI(1, (ht - dip(S.dlg, 12)) / PG_COUNT));
+    int row = MINI(dip(S.dlg, 36), MAXI(1, (ht - dip(S.dlg, 20)) / PG_COUNT));
     for (int i = 0; i < PG_COUNT; i++)
-        SetWindowPos(S.nav[i], NULL, dip(S.dlg, 6), dip(S.dlg, 6) + i * row, nav - dip(S.dlg, 12), row,
+        SetWindowPos(S.nav[i], NULL, dip(S.dlg, 10), dip(S.dlg, 10) + i * row, nav - dip(S.dlg, 20), row,
                      SWP_NOZORDER | SWP_NOACTIVATE);
     int body = MAXI(1, w - nav);
     int gutter = GetSystemMetricsForDpi(SM_CXVSCROLL, GetDpiForWindow(S.dlg));
@@ -2031,9 +2041,9 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     case WM_CTLCOLORDLG:
         return (INT_PTR)style.rail_brush;
     case WM_CTLCOLORSTATIC:
-        SetBkColor((HDC)wp, style.paper);
+        SetBkColor((HDC)wp, style.rail);
         SetTextColor((HDC)wp, style.ink);
-        return (INT_PTR)style.paper_brush;
+        return (INT_PTR)style.rail_brush;
     case WM_DESTROY:
         RemovePropW(h, SETTINGS_MARK);
         S.viewport = NULL;
@@ -2053,9 +2063,6 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         style.button_bitmap = NULL;
         style.button_bits = NULL;
         style.button_w = style.button_h = 0;
-        mem_free(style.marks);
-        style.marks = NULL;
-        style.mark_size = 0;
         mem_free(style.glyphs);
         style.glyphs = NULL;
         if (style.field_brush)
@@ -2064,6 +2071,8 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             DeleteObject(style.paper_brush);
         if (style.rail_brush)
             DeleteObject(style.rail_brush);
+        if (style.card_brush)
+            DeleteObject(style.card_brush);
         memset(&style, 0, sizeof style);
         return FALSE;
     case WM_VSCROLL:

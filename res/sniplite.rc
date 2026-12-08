@@ -19,7 +19,7 @@ IDI_APP ICON "sniplite.ico"
  * language. */
 
 /* Preferences uses a flow layout shared by all languages and DPI settings. */
-IDD_SETTINGS DIALOGEX 0, 0, 408, 270
+IDD_SETTINGS DIALOGEX 0, 0, 408, 300
 STYLE DS_SHELLFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "SnipLite"

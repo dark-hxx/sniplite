@@ -1,5 +1,7 @@
-/* The same row layout serves every page. Children and their input state survive
- * navigation. Coordinates in this file are 96-DPI units apart from measured text. */
+/* Every page is a column laid out as System Settings arranges a pane: a title, small
+ * headings on the canvas, and rounded cards whose rows hold a label on the left and
+ * its control on the right, a hairline between rows. Children and their input state
+ * survive navigation. Coordinates are 96-DPI units apart from measured text. */
 enum { ROW_TITLE, ROW_HEAD, ROW_TEXT, ROW_ACTION, ROW_CHECK, ROW_RADIO, ROW_EDIT, ROW_COMBO, ROW_KEY, ROW_PROGRESS };
 _Static_assert(P_GLOBAL_LABEL + HK_COUNT < P_SAVE_LABEL, "global shortcut label IDs");
 static const int global_labels[HK_COUNT] = {
@@ -7,10 +9,24 @@ static const int global_labels[HK_COUNT] = {
     [HK_TOGGLE] = S_H_TOGGLE,   [HK_PICK] = S_H_PICK,    [HK_RECORD] = S_H_RECORD, [HK_OCR] = S_H_OCR,
     [HK_OCRCOPY] = S_H_OCRCOPY, [HK_TRANSLATE] = S_TR_TRANSLATE,
     [HK_TRANSLATE_CLIP] = S_TR_CLIPBOARD, [HK_TRANSLATE_CAPTURE] = S_TR_CAPTURE};
+
+/* What a page paints beneath its controls, in page coordinates: made again with its layout. */
+#define DECK_CARDS 12
+#define DECK_LINES 40
+#define DECK_WELLS 6
+static struct {
+    int cards, lines, wells;
+    RECT card[DECK_CARDS], line[DECK_LINES], well[DECK_WELLS];
+    RECT icon; /* About: the program's icon */
+} deck[PG_COUNT];
+
 typedef struct {
     HWND page;
-    int x, y, w, gap, serial;
-    bool create;
+    int which;
+    int left, width; /* the column */
+    int x, w;        /* where rows put their content: the column, or inside a card */
+    int y, serial, top, rows;
+    bool create, card, center;
     HDC measure_dc;
 } Flow;
 static HWND widget(Flow *f, int id, int kind, const WCHAR *text, int x, int y, int width, int height)
@@ -28,7 +44,7 @@ static HWND widget(Flow *f, int id, int kind, const WCHAR *text, int x, int y, i
             cls = L"Button";
             flags |= WS_TABSTOP | (kind == ROW_ACTION  ? BS_OWNERDRAW
                                    : kind == ROW_RADIO ? BS_AUTORADIOBUTTON
-                                                       : BS_AUTOCHECKBOX);
+                                                       : BS_AUTOCHECKBOX | WS_CLIPSIBLINGS);
             break;
         case ROW_EDIT:
             cls = L"Edit";
@@ -46,7 +62,7 @@ static HWND widget(Flow *f, int id, int kind, const WCHAR *text, int x, int y, i
             cls = PROGRESS_CLASSW;
             break;
         default:
-            flags |= SS_NOPREFIX;
+            flags |= SS_NOPREFIX | (f->center ? SS_CENTER : 0);
             if (id == IDC_INI_PATH || id == IDC_SAVE_LABEL)
                 flags |= SS_PATHELLIPSIS | SS_NOTIFY;
             break;
@@ -70,8 +86,6 @@ static HWND widget(Flow *f, int id, int kind, const WCHAR *text, int x, int y, i
                 S.subclass(h, pref_button_proc, 2, 0);
         }
         if (kind == ROW_EDIT)
-            SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(dip(h, 6), dip(h, 6)));
-        if (kind == ROW_EDIT)
             SendMessageW(h, EM_SETLIMITTEXT, id == PREF_APPS_EDIT ? 255 : MAX_PATH - 1, 0);
     }
     if (!h)
@@ -81,13 +95,20 @@ static HWND widget(Flow *f, int id, int kind, const WCHAR *text, int x, int y, i
                           : kind == ROW_HEAD ? style.heading
                                              : style.body),
                  FALSE);
+    if (kind == ROW_EDIT)
+        SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(0, 0));
     if (kind == ROW_COMBO) {
-        SendMessageW(h, CB_SETITEMHEIGHT, 0, dip(h, 26));
-        SendMessageW(h, CB_SETITEMHEIGHT, (WPARAM)-1, MAXI(dip(h, 22), height - 6));
+        SendMessageW(h, CB_SETITEMHEIGHT, 0, dip(h, 28));
+        SendMessageW(h, CB_SETITEMHEIGHT, (WPARAM)-1, MAXI(dip(h, 20), height - 6));
     }
     if (!fresh)
         SetWindowPos(h, NULL, x, y, MAXI(1, width), outer_height, SWP_NOZORDER | SWP_NOACTIVATE);
     return h;
+}
+static void look(HWND h, int value)
+{
+    if (h)
+        SetWindowLongPtrW(h, GWLP_USERDATA, value);
 }
 static int measured(Flow *f, const WCHAR *text, int width, HFONT font)
 {
@@ -102,26 +123,6 @@ static int measured(Flow *f, const WCHAR *text, int width, HFONT font)
         ReleaseDC(f->page, dc);
     return r.bottom;
 }
-static void full(Flow *f, int id, int kind, const WCHAR *text, int minheight)
-{
-    HWND p = f->page;
-    if (!id)
-        id = P_HEADING + f->serial++;
-    int inside = kind == ROW_RADIO || kind == ROW_CHECK ? button_text_inset(p, true)
-               : kind == ROW_ACTION ? button_text_inset(p, false) : 0;
-    int height = MAXI(dip(p, minheight),
-                      measured(f, text, f->w - inside, kind == ROW_TITLE ? style.title : style.body) + dip(p, 3));
-    int span = kind == ROW_ACTION ? MINI(f->w, dip(p, 230)) : f->w;
-    if (kind == ROW_ACTION)
-        height = MAXI(height, measured(f, text, span - inside, style.body) + dip(p, 8));
-    widget(f, id, kind, text, f->x, f->y, span, height);
-    f->y += height + f->gap;
-}
-static void head(Flow *f, const WCHAR *text)
-{
-    f->y += dip(f->page, 12);
-    full(f, 0, ROW_HEAD, text, 22);
-}
 static int text_width(Flow *f, const WCHAR *text, HFONT font)
 {
     SIZE extent = {0};
@@ -130,215 +131,493 @@ static int text_width(Flow *f, const WCHAR *text, HFONT font)
     SelectObject(f->measure_dc, old);
     return ok ? extent.cx : f->w;
 }
-
-/* Measure the same localized label and font we paint. Keep a separate hit
- * target for the icon so requesting help cannot toggle the setting. */
-static void full_help(Flow *f, int id, int kind, const WCHAR *label, int height, int hint)
-{
-    HWND p = f->page;
-    HFONT font = kind == ROW_HEAD ? style.heading : style.body;
-    int side = dip(p, 24), inset = kind == ROW_CHECK ? button_text_inset(p, true) : 0;
-    int gap = kind == ROW_CHECK ? 0 : dip(p, 2);
-    int width = MAXI(1, MINI(text_width(f, label, font) + inset + 1, f->w - side - gap));
-    int lines = measured(f, label, MAXI(1, width - inset), font);
-    int row = MAXI(dip(p, height), lines + dip(p, 4));
-    int box = kind == ROW_CHECK ? row : lines + 1;
-    widget(f, id ? id : P_HEADING + f->serial++, kind, label, f->x, f->y + (row - box) / 2, width, box);
-    widget(f, PREF_HELP + hint, ROW_ACTION, g_tr[hint], f->x + width + gap, f->y + (row - side) / 2, side, side);
-    f->y += row + f->gap;
-}
-static void head_help(Flow *f, const WCHAR *label, int hint)
-{
-    f->y += dip(f->page, 12);
-    full_help(f, 0, ROW_HEAD, label, 26, hint);
-}
-/* Labels and controls use one grid. Long translations can wrap without
- * pushing a shortcut's value onto a different row. */
-static void pair_row(Flow *f, int label, int label_kind, const WCHAR *text, int id, int kind, const WCHAR *value)
-{
-    HWND p = f->page;
-    int gap = dip(p, 12), split = MINI(f->w * 46 / 100, dip(p, 230));
-    int inset = label_kind == ROW_CHECK ? button_text_inset(p, true) : 0;
-    int h = MAXI(dip(p, 31), measured(f, text, MAXI(1, split - gap - inset), style.body) + dip(p, 6));
-    int field = MINI(f->w - split, dip(p, kind == ROW_KEY ? 220 : 370));
-    widget(f, label, label_kind, text, f->x, f->y + (label_kind == ROW_TEXT ? dip(p, 4) : 0), split - gap, h);
-    widget(f, id, kind, value, f->x + split, f->y, field, h);
-    f->y += h + f->gap;
-}
-static void pair(Flow *f, int label, const WCHAR *text, int id, int kind, const WCHAR *value)
-{
-    pair_row(f, label, ROW_TEXT, text, id, kind, value);
-}
 static int action_width(Flow *f, const WCHAR *label)
 {
-    return MAXI(dip(f->page, 64), text_width(f, label, style.body) + dip(f->page, 22));
+    return MINI(f->w, MAXI(dip(f->page, 72), text_width(f, label, style.body) + dip(f->page, 28)));
 }
-static void path_row(Flow *f, int label, const WCHAR *caption, int field, int apply, int browse)
+
+/* ---- cards and their rows ---- */
+
+static void card_open(Flow *f)
+{
+    int inset = dip(f->page, 16);
+    f->card = true;
+    f->rows = 0;
+    f->top = f->y;
+    f->y += 1; /* rows paint their own ground: keep them off the border */
+    f->x = f->left + inset;
+    f->w = MAXI(1, f->width - 2 * inset);
+}
+static void card_close(Flow *f)
+{
+    f->y += 1;
+    if (f->card && f->y > f->top + 2 && deck[f->which].cards < DECK_CARDS)
+        deck[f->which].card[deck[f->which].cards++] = (RECT){f->left, f->top, f->left + f->width, f->y};
+    f->card = false;
+    f->x = f->left;
+    f->w = f->width;
+    f->y += dip(f->page, 14);
+}
+/* The top of the next row; a hairline above every row but a card's first. */
+static int row(Flow *f)
+{
+    if (f->card && f->rows++) {
+        if (deck[f->which].lines < DECK_LINES)
+            deck[f->which].line[deck[f->which].lines++] = (RECT){f->x, f->y, f->left + f->width, f->y + 1};
+        f->y += 1;
+    }
+    return f->y;
+}
+/* A static centered in a row of height h, with room below for a longer text later. */
+static HWND text_at(Flow *f, int id, int kind, const WCHAR *text, int x, int w, int y, int h, int lines)
+{
+    int pad = dip(f->page, 9);
+    int top = y + MAXI(pad, (h - lines) / 2);
+    return widget(f, id, kind, text, x, top, w, MAXI(lines + 1, y + h - pad - top));
+}
+static void line_text(Flow *f, int id, const WCHAR *text, int minimum, int tint)
 {
     HWND p = f->page;
-    int x = f->x, w = f->w, g = dip(p, 7), h = dip(p, 30);
-    int a = action_width(f, T(P_APPLY)), b = action_width(f, T(C_CHANGE));
-    if (caption) {
-        int label_width = action_width(f, caption) - dip(p, 22);
-        if (w >= label_width + a + b + 3 * g + dip(p, 106)) {
-            widget(f, label, ROW_TEXT, caption, x, f->y + dip(p, 4), label_width, h);
-            x += label_width + g;
-            w -= label_width + g;
-        } else
-            full(f, label, ROW_TEXT, caption, 22);
+    int y = row(f), lines = measured(f, text, f->w, style.body);
+    int h = MAXI(dip(p, minimum), lines + dip(p, 20));
+    look(text_at(f, id ? id : P_HEADING + f->serial++, ROW_TEXT, text, f->x, f->w, y, h, lines), tint);
+    f->y += h;
+}
+/* Measure the same localized label and font we paint. Keep a separate hit target for
+ * the help icon so requesting help cannot change the setting. */
+static void line_text_help(Flow *f, int id, const WCHAR *text, int minimum, int hint)
+{
+    HWND p = f->page;
+    int side = dip(p, 22), gap = dip(p, 4), y = row(f);
+    int width = MAXI(1, MINI(text_width(f, text, style.body) + 1, f->w - side - gap));
+    int lines = measured(f, text, width, style.body), h = MAXI(dip(p, minimum), lines + dip(p, 20));
+    text_at(f, id, ROW_TEXT, text, f->x, width, y, h, lines);
+    widget(f, PREF_HELP + hint, ROW_ACTION, g_tr[hint], f->x + width + gap, y + (h - side) / 2, side, side);
+    f->y += h;
+}
+static void line_switch(Flow *f, int id, const WCHAR *label, int hint)
+{
+    HWND p = f->page;
+    int y = row(f), side = dip(p, 22), avail = MAXI(1, f->w - dip(p, 52));
+    int width = hint ? MAXI(1, MINI(text_width(f, label, style.body) + 1, avail - side - dip(p, 4))) : avail;
+    int h = MAXI(dip(p, 44), measured(f, label, width, style.body) + dip(p, 18));
+    HWND c = widget(f, id, ROW_CHECK, label, f->x, y, f->w, h);
+    look(c, LOOK_PLAIN);
+    if (hint) {
+        HWND help = widget(f, PREF_HELP + hint, ROW_ACTION, g_tr[hint], f->x + width + dip(p, 4), y + (h - side) / 2,
+                           side, side);
+        if (c) {
+            SetPropW(c, kTextWidth, (HANDLE)(INT_PTR)width);
+            if (help) /* the help icon lies over the row: above it, so it gets its clicks */
+                SetWindowPos(c, help, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
     }
-    bool stacked = w < a + b + 2 * g + dip(p, 100);
-    int input = stacked ? w : w - a - b - 2 * g;
-    widget(f, field, ROW_EDIT, NULL, x, f->y + dip(p, 3), input, h - dip(p, 5));
-    if (stacked)
-        f->y += h + f->gap;
+    f->y += h;
+}
+/* Labels and controls use one grid. Long translations wrap without pushing the
+ * value onto a different row. */
+static void line_pair(Flow *f, int label, int label_kind, const WCHAR *text, int id, int kind, const WCHAR *value)
+{
+    HWND p = f->page;
+    int y = row(f), gap = dip(p, 12);
+    int field = MINI(f->w * 46 / 100, dip(p, kind == ROW_KEY ? 200 : 240));
+    int width = MAXI(1, f->w - field - gap), inset = label_kind == ROW_CHECK ? dip(p, 24) : 0;
+    int lines = measured(f, text, MAXI(1, width - inset), style.body);
+    int h = MAXI(dip(p, 44), lines + dip(p, 18)), control = dip(p, 28);
+    if (label_kind == ROW_CHECK)
+        look(widget(f, label, ROW_CHECK, text, f->x, y, width, h), LOOK_BOX);
     else
-        x += input + g;
-    widget(f, apply, ROW_ACTION, T(P_APPLY), x, f->y, a, h);
-    widget(f, browse, ROW_ACTION, T(C_CHANGE), x + a + g, f->y, b, h);
-    f->y += h + f->gap;
+        widget(f, label, ROW_TEXT, text, f->x, y + (h - lines) / 2, width, lines + 1);
+    widget(f, id, kind, value, f->x + f->w - field, y + (h - control) / 2, field, control);
+    f->y += h;
 }
-static void action_pair(Flow *f, int first, const WCHAR *one, int second, const WCHAR *two)
+static void line_pair_text(Flow *f, int label, const WCHAR *text, int id, int kind)
 {
-    int a = action_width(f, one), b = action_width(f, two), gap = dip(f->page, 8), h = dip(f->page, 31);
-    if (a + b + gap > f->w) {
-        full(f, first, ROW_ACTION, one, 30);
-        full(f, second, ROW_ACTION, two, 30);
+    line_pair(f, label, ROW_TEXT, text, id, kind, NULL);
+}
+static void line_radio(Flow *f, int id, const WCHAR *text)
+{
+    HWND p = f->page;
+    int y = row(f), h = MAXI(dip(p, 42), measured(f, text, MAXI(1, f->w - dip(p, 27)), style.body) + dip(p, 18));
+    widget(f, id, ROW_RADIO, text, f->x, y, f->w, h);
+    f->y += h;
+}
+/* A row that opens something: its text, and a chevron at the right. */
+static void line_link(Flow *f, int id, const WCHAR *text)
+{
+    HWND p = f->page;
+    int y = row(f), h = MAXI(dip(p, 44), measured(f, text, MAXI(1, f->w - dip(p, 22)), style.body) + dip(p, 18));
+    look(widget(f, id, ROW_ACTION, text, f->x, y, f->w, h), LOOK_LINK);
+    f->y += h;
+}
+static int button_height(Flow *f, const WCHAR *text, int width)
+{
+    return MAXI(dip(f->page, 28), measured(f, text, MAXI(1, width - dip(f->page, 16)), style.body) + dip(f->page, 8));
+}
+static void line_buttons(Flow *f, int first, const WCHAR *one, int second, const WCHAR *two)
+{
+    int a = action_width(f, one), b = two ? action_width(f, two) : 0, gap = dip(f->page, 8);
+    if (two && a + b + gap > f->w) {
+        line_buttons(f, first, one, 0, NULL);
+        line_buttons(f, second, two, 0, NULL);
         return;
     }
-    widget(f, first, ROW_ACTION, one, f->x, f->y, a, h);
-    widget(f, second, ROW_ACTION, two, f->x + a + gap, f->y, b, h);
-    f->y += h + f->gap;
+    int bh = MAXI(button_height(f, one, a), two ? button_height(f, two, b) : 0);
+    int y = row(f), h = bh + dip(f->page, 18);
+    widget(f, first, ROW_ACTION, one, f->x, y + (h - bh) / 2, a, bh);
+    if (two)
+        widget(f, second, ROW_ACTION, two, f->x + a + gap, y + (h - bh) / 2, b, bh);
+    f->y += h;
 }
-static void choices(Flow *f, int first, const WCHAR *left, int second, const WCHAR *right)
+/* A text field in a rounded well, with its apply (and change) buttons beside it. */
+static void line_path(Flow *f, int field, int apply, int browse)
 {
-    int a = action_width(f, left) + dip(f->page, 30), b = action_width(f, right) + dip(f->page, 30);
-    int gap = dip(f->page, 10), h = dip(f->page, 32);
-    if (a + b + gap > f->w) {
-        full(f, first, ROW_RADIO, left, 32);
-        full(f, second, ROW_RADIO, right, 32);
-        return;
+    HWND p = f->page;
+    int g = dip(p, 8), bh = dip(p, 28), h = dip(p, 46), y = row(f);
+    int a = action_width(f, T(P_APPLY)), b = browse ? action_width(f, T(C_CHANGE)) : 0;
+    int buttons = a + (browse ? b + g : 0);
+    bool stacked = f->w < buttons + g + dip(p, 140);
+    int input = stacked ? f->w : f->w - buttons - g, line = dip(p, 20);
+    if (deck[f->which].wells < DECK_WELLS)
+        deck[f->which].well[deck[f->which].wells++] = (RECT){f->x, y + (h - bh) / 2, f->x + input, y + (h + bh) / 2};
+    widget(f, field, ROW_EDIT, NULL, f->x + dip(p, 9), y + (h - line) / 2, MAXI(1, input - dip(p, 18)), line);
+    int x = f->x + input + g;
+    if (stacked) {
+        f->y += h;
+        y = f->y;
+        h = bh + dip(p, 12);
+        x = f->x;
     }
-    widget(f, first, ROW_RADIO, left, f->x, f->y, a, h);
-    widget(f, second, ROW_RADIO, right, f->x + a + gap, f->y, b, h);
-    f->y += h + f->gap;
+    widget(f, apply, ROW_ACTION, T(P_APPLY), x, y + (h - bh) / 2, a, bh);
+    if (browse)
+        widget(f, browse, ROW_ACTION, T(C_CHANGE), x + a + g, y + (h - bh) / 2, b, bh);
+    f->y += h;
 }
+static void line_progress(Flow *f, int id)
+{
+    HWND p = f->page;
+    int y = row(f), h = dip(p, 30), bar = dip(p, 6);
+    widget(f, id, ROW_PROGRESS, NULL, f->x, y + (h - bar) / 2, f->w, bar);
+    f->y += h;
+}
+/* A quiet note under the card before it, on the canvas: status that comes and goes. */
+static void footnote(Flow *f, int id, int minimum)
+{
+    HWND p = f->page;
+    int x = f->left + dip(p, 16), w = MAXI(1, f->width - dip(p, 32));
+    f->y -= dip(p, 8);
+    WCHAR text[512];
+    GetDlgItemTextW(p, id, text, COUNTOF(text));
+    int h = MAXI(dip(p, minimum), measured(f, text, w, style.body) + 1);
+    look(widget(f, id, ROW_TEXT, NULL, x, f->y, w, h), LOOK_MUTED);
+    f->y += h + dip(p, 6);
+}
+/* A heading over a card, on the canvas: small, semibold and quiet. */
+static void head_help(Flow *f, const WCHAR *text, int hint)
+{
+    HWND p = f->page;
+    int side = dip(p, 20), x = f->left + dip(p, 4), avail = MAXI(1, f->width - dip(p, 4) - (hint ? side + dip(p, 4) : 0));
+    int width = hint ? MAXI(1, MINI(text_width(f, text, style.heading) + 1, avail)) : avail;
+    int lines = measured(f, text, width, style.heading);
+    f->y += dip(p, 4);
+    look(widget(f, P_HEADING + f->serial++, ROW_HEAD, text, x, f->y, width, lines + 1), LOOK_MUTED);
+    if (hint)
+        widget(f, PREF_HELP + hint, ROW_ACTION, g_tr[hint], x + width + dip(p, 4), f->y + (lines - side) / 2, side, side);
+    f->y += MAXI(lines, hint ? side : 0) + dip(p, 7);
+}
+static void head(Flow *f, const WCHAR *text)
+{
+    head_help(f, text, 0);
+}
+/* About: centered lines inside the card, below the icon. */
+static void about_line(Flow *f, int id, int kind, const WCHAR *text, int tint)
+{
+    HFONT font = kind == ROW_HEAD ? style.heading : style.body;
+    int lines = measured(f, text, f->w, font);
+    look(widget(f, id, kind, text, f->x, f->y, f->w, lines + 1), tint);
+    f->y += lines + dip(f->page, 6);
+}
+
 static int compose_page(int which, int width, bool create)
 {
     HWND p = S.page[which];
-    int pad = dip(p, width < dip(p, 370) ? 14 : 26);
-    Flow flow = {p, pad, dip(p, 18), MAXI(1, MINI(width - 2 * pad, dip(p, 810))), dip(p, 5), 0, create, GetDC(p)},
-         *f = &flow;
-    int body = f->w;
-    int jump_width = which == PG_HOTKEYS && body >= dip(p, 330) ? MINI(dip(p, 150), body / 2) : 0;
-    if (jump_width)
-        f->w -= jump_width + f->gap;
-    full(f, PREF_TITLE, ROW_TITLE, g_tr[kTabLabels[which]], 36);
-    f->w = body;
-    if (which == PG_HOTKEYS) {
-        if (jump_width)
-            widget(f, PREF_TO_BUILTIN, ROW_ACTION, T(P_BUILTIN), f->x + body - jump_width, dip(p, 19), jump_width,
-                   dip(p, 30));
-        else
-            full(f, PREF_TO_BUILTIN, ROW_ACTION, T(P_BUILTIN), 30);
+    int pad = dip(p, width < dip(p, 400) ? 16 : 28);
+    Flow flow = {0}, *f = &flow;
+    f->page = p;
+    f->which = which;
+    f->left = f->x = pad;
+    f->width = f->w = MAXI(1, MINI(width - 2 * pad, dip(p, 720)));
+    f->y = dip(p, 20);
+    f->create = create;
+    f->measure_dc = GetDC(p);
+    memset(&deck[which], 0, sizeof deck[which]);
+    int jump = which == PG_HOTKEYS && f->width >= dip(p, 360) ? MINI(dip(p, 160), f->width / 2) : 0;
+    int title_width = jump ? f->width - jump - dip(p, 12) : f->width;
+    int lines = measured(f, g_tr[kTabLabels[which]], title_width, style.title);
+    widget(f, PREF_TITLE, ROW_TITLE, g_tr[kTabLabels[which]], f->left, f->y, title_width, lines + 2);
+    if (jump)
+        widget(f, PREF_TO_BUILTIN, ROW_ACTION, T(P_BUILTIN), f->left + f->width - jump, f->y + (lines - dip(p, 28)) / 2,
+               jump, dip(p, 28));
+    f->y += lines + dip(p, 14);
+    if (which == PG_HOTKEYS && !jump) {
+        int a = action_width(f, T(P_BUILTIN)), bh = button_height(f, T(P_BUILTIN), a);
+        widget(f, PREF_TO_BUILTIN, ROW_ACTION, T(P_BUILTIN), f->left, f->y, a, bh);
+        f->y += bh + dip(p, 14);
     }
     switch (which) {
     case PG_GENERAL:
         head(f, T(P_INTERFACE));
-        pair(f, IDC_LANG_LABEL, T(G_LANG), IDC_LANG, ROW_COMBO, NULL);
-        pair(f, IDC_THEME_LABEL, T(G_THEME), IDC_THEME, ROW_COMBO, NULL);
+        card_open(f);
+        line_pair_text(f, IDC_LANG_LABEL, T(G_LANG), IDC_LANG, ROW_COMBO);
+        line_pair_text(f, IDC_THEME_LABEL, T(G_THEME), IDC_THEME, ROW_COMBO);
+        card_close(f);
         head(f, T(G_STARTUP_GROUP));
-        full_help(f, IDC_TRAY, ROW_CHECK, T(G_TRAY), 32, S_G_TRAY_HIDDEN);
-        full(f, IDC_AUTOSTART, ROW_CHECK, T(G_AUTOSTART), 32);
-        full_help(f, IDC_OPEN_CAPTURE, ROW_CHECK, T(G_OPEN_CAPTURE), 32, S_G_OPEN_CAPTURE_NOTE);
+        card_open(f);
+        line_switch(f, IDC_TRAY, T(G_TRAY), S_G_TRAY_HIDDEN);
+        line_switch(f, IDC_AUTOSTART, T(G_AUTOSTART), 0);
+        line_switch(f, IDC_OPEN_CAPTURE, T(G_OPEN_CAPTURE), S_G_OPEN_CAPTURE_NOTE);
+        card_close(f);
         head(f, T(G_INI_GROUP));
-        full(f, IDC_INI_PATH, ROW_TEXT, S.ini_path, 30);
-        action_pair(f, IDC_OPEN_DIR, T(G_OPEN_DIR), IDC_OPEN_INI, T(G_OPEN_INI));
+        card_open(f);
+        line_text(f, IDC_INI_PATH, S.ini_path, 44, LOOK_MUTED);
+        line_buttons(f, IDC_OPEN_DIR, T(G_OPEN_DIR), IDC_OPEN_INI, T(G_OPEN_INI));
+        card_close(f);
         break;
     case PG_CAPTURE:
-        path_row(f, P_SAVE_LABEL, T(C_SAVE_DIR), IDC_SAVE_DIR, PREF_SCREEN_APPLY, IDC_SAVE_PICK);
-        full(f, IDC_ALSO_SAVE, ROW_CHECK, T(C_ALSO_SAVE), 32);
+        head(f, T(C_SAVE_DIR));
+        card_open(f);
+        line_path(f, IDC_SAVE_DIR, PREF_SCREEN_APPLY, IDC_SAVE_PICK);
+        line_switch(f, IDC_ALSO_SAVE, T(C_ALSO_SAVE), 0);
+        card_close(f);
         head(f, T(C_FILES_GROUP));
-        pair(f, IDC_NAME_LABEL, T(C_NAME), IDC_NAME, ROW_COMBO, NULL);
-        pair_row(f, IDC_APP_NAME, ROW_CHECK, T(C_APP_NAME), IDC_APP_TITLE, ROW_COMBO, NULL);
+        card_open(f);
+        line_pair_text(f, IDC_NAME_LABEL, T(C_NAME), IDC_NAME, ROW_COMBO);
+        line_pair(f, IDC_APP_NAME, ROW_CHECK, T(C_APP_NAME), IDC_APP_TITLE, ROW_COMBO, NULL);
+        card_close(f);
         head(f, T(TAB_CAPTURE));
-        full(f, IDC_EXIT_ASK, ROW_CHECK, T(C_EXIT_ASK), 32);
-        pair(f, IDC_DETECT_LABEL, T(C_DETECT), IDC_DETECT, ROW_COMBO, NULL);
+        card_open(f);
+        line_switch(f, IDC_EXIT_ASK, T(C_EXIT_ASK), 0);
+        line_pair_text(f, IDC_DETECT_LABEL, T(C_DETECT), IDC_DETECT, ROW_COMBO);
+        card_close(f);
         head(f, T(C_MODE));
-        choices(f, IDC_DXGI, T(C_DXGI), IDC_GDI, T(C_GDI));
+        card_open(f);
+        line_radio(f, IDC_DXGI, T(C_DXGI));
+        line_radio(f, IDC_GDI, T(C_GDI));
+        card_close(f);
         break;
     case PG_PIN:
-        full(f, IDC_PIN_TOP, ROW_CHECK, T(G_PIN_TOP), 34);
-        full(f, IDC_PIN_TEXT, ROW_CHECK, T(G_PIN_TEXT), 34);
+        card_open(f);
+        line_switch(f, IDC_PIN_TOP, T(G_PIN_TOP), 0);
+        line_switch(f, IDC_PIN_TEXT, T(G_PIN_TEXT), 0);
+        card_close(f);
         break;
-    case PG_RECORD:
+    case PG_RECORD: {
         head(f, T(C_REC_DIR));
-        full(f, PREF_FOLLOW, ROW_RADIO, T(P_FOLLOW), 32);
-        full(f, IDC_SAVE_LABEL, ROW_TEXT, S.shared_path, 24);
-        full(f, PREF_CUSTOM, ROW_RADIO, T(P_CUSTOM), 32);
-        int before = f->y;
-        path_row(f, 0, NULL, IDC_REC_DIR, PREF_REC_APPLY, IDC_REC_PICK);
-        if (!S.custom)
-            f->y = before;
-        pair(f, P_FORMAT_LABEL, T(P_RECORD_FORMAT), PREF_REC_FORMAT, ROW_COMBO, NULL);
-        pair(f, P_FPS_LABEL, T(P_FPS), PREF_FPS, ROW_COMBO, NULL);
-        pair(f, P_QUALITY_LABEL, T(P_AUDIO), PREF_AUDIO, ROW_COMBO, NULL);
-        full(f, PREF_COUNTDOWN, ROW_CHECK, T(REC_COUNTDOWN), 32);
-        full(f, PREF_CURSOR, ROW_CHECK, T(REC_CURSOR), 32);
-        full(f, PREF_CLICK_FX, ROW_CHECK, T(REC_CLICK_FX), 32);
-        full(f, PREF_RECORD_KEYS, ROW_ACTION, T(P_RECORD_KEYS), 32);
+        card_open(f);
+        line_radio(f, PREF_FOLLOW, T(P_FOLLOW));
+        line_text(f, IDC_SAVE_LABEL, S.shared_path, 36, LOOK_MUTED);
+        line_radio(f, PREF_CUSTOM, T(P_CUSTOM));
+        int y = f->y, rows = f->rows, lines = deck[which].lines, wells = deck[which].wells;
+        line_path(f, IDC_REC_DIR, PREF_REC_APPLY, IDC_REC_PICK);
+        if (!S.custom) { /* placed, but hidden and taking no room */
+            f->y = y;
+            f->rows = rows;
+            deck[which].lines = lines;
+            deck[which].wells = wells;
+        }
+        card_close(f);
+        card_open(f);
+        line_pair_text(f, P_FORMAT_LABEL, T(P_RECORD_FORMAT), PREF_REC_FORMAT, ROW_COMBO);
+        line_pair_text(f, P_FPS_LABEL, T(P_FPS), PREF_FPS, ROW_COMBO);
+        line_pair_text(f, P_QUALITY_LABEL, T(P_AUDIO), PREF_AUDIO, ROW_COMBO);
+        card_close(f);
+        card_open(f);
+        line_switch(f, PREF_COUNTDOWN, T(REC_COUNTDOWN), 0);
+        line_switch(f, PREF_CURSOR, T(REC_CURSOR), 0);
+        line_switch(f, PREF_CLICK_FX, T(REC_CLICK_FX), 0);
+        card_close(f);
+        card_open(f);
+        line_link(f, PREF_RECORD_KEYS, T(P_RECORD_KEYS));
+        card_close(f);
         break;
+    }
     case PG_PICKER:
         head_help(f, T(P_FORMAT), S_P_PICK_HINT);
-        choices(f, PREF_PICK_FMT, L"HEX   #3A4651", PREF_PICK_FMT + 60, L"RGB   58, 70, 81");
-        full(f, PREF_PICK_KEYS, ROW_ACTION, T(P_PICK_KEYS), 32);
+        card_open(f);
+        line_radio(f, PREF_PICK_FMT, L"HEX   #3A4651");
+        line_radio(f, PREF_PICK_FMT + 60, L"RGB   58, 70, 81");
+        card_close(f);
+        card_open(f);
+        line_link(f, PREF_PICK_KEYS, T(P_PICK_KEYS));
+        card_close(f);
         break;
     case PG_HOTKEYS:
         head_help(f, T(P_GLOBAL), S_H_HINT);
+        card_open(f);
         for (int i = 1; i < HK_COUNT; i++)
-            pair(f, P_GLOBAL_LABEL + i, g_tr[global_labels[i]], IDC_HK_FIELD1 + i - 1, ROW_KEY, NULL);
-        full(f, IDC_HK_FULLSCREEN, ROW_CHECK, T(H_FULLSCREEN), 32);
+            line_pair_text(f, P_GLOBAL_LABEL + i, g_tr[global_labels[i]], IDC_HK_FIELD1 + i - 1, ROW_KEY);
+        line_switch(f, IDC_HK_FULLSCREEN, T(H_FULLSCREEN), 0);
+        card_close(f);
         head_help(f, T(H_APPS), S_P_APPS_HINT);
-        full(f, PREF_APPS_EDIT, ROW_EDIT, NULL, 30);
-        full(f, PREF_APPS_APPLY, ROW_ACTION, T(P_APPLY), 30);
+        card_open(f);
+        line_path(f, PREF_APPS_EDIT, PREF_APPS_APPLY, 0);
+        card_close(f);
         break;
     case PG_TRANSLATE:
-        full(f, P_LABEL, ROW_TEXT, T(TR_SETTINGS_HINT), 100);
-        full(f, PREF_TRANSLATE, ROW_ACTION, T(TR_SERVICES_LABEL), 34);
+        card_open(f);
+        line_text(f, P_LABEL, T(TR_SETTINGS_HINT), 44, LOOK_PLAIN);
+        line_link(f, PREF_TRANSLATE, T(TR_SERVICES_LABEL));
+        card_close(f);
         break;
     case PG_OCR:
-        full_help(f, IDC_O_STATE, ROW_TEXT, S.ocr_state, 28, S_O_HINT);
-        if (S.portable) {
-            break;
+        card_open(f);
+        line_text_help(f, IDC_O_STATE, S.ocr_state, 44, S_O_HINT);
+        if (!S.portable) {
+            line_buttons(f, IDC_O_INSTALL, T(O_INSTALL_BTN), IDC_O_REMOVE, T(O_REMOVE_BTN));
+            if (S.ocr_busy)
+                line_progress(f, IDC_O_BAR);
+            else
+                widget(f, IDC_O_BAR, ROW_PROGRESS, NULL, f->x, f->y, f->w, dip(p, 6)); /* hidden until a download */
         }
-        action_pair(f, IDC_O_INSTALL, T(O_INSTALL_BTN), IDC_O_REMOVE, T(O_REMOVE_BTN));
-        full(f, IDC_O_BAR, ROW_PROGRESS, NULL, 12);
-        full(f, IDC_O_STATUS, ROW_TEXT, NULL, 30);
+        card_close(f);
+        if (!S.portable)
+            footnote(f, IDC_O_STATUS, 40);
         break;
     case PG_UPDATE: {
         WCHAR version[128];
         wsprintfW(version, T(U_VERSION), SNIPLITE_VERSION);
-        full_help(f, IDC_U_VERSION, ROW_TEXT, version, 28, S.portable ? S_P_UPDATE_PORTABLE : S_U_HINT);
-        if (S.portable) {
-            break;
+        card_open(f);
+        line_text_help(f, IDC_U_VERSION, version, 44, S.portable ? S_P_UPDATE_PORTABLE : S_U_HINT);
+        if (!S.portable) {
+            line_buttons(f, IDC_U_CHECK, T(U_CHECK_BTN), IDC_U_INSTALL, T(U_INSTALL_BTN));
+            line_switch(f, IDC_U_AUTO, T(U_AUTO), 0);
         }
-        action_pair(f, IDC_U_CHECK, T(U_CHECK_BTN), IDC_U_INSTALL, T(U_INSTALL_BTN));
-        full(f, IDC_U_STATUS, ROW_TEXT, NULL, 44);
-        full(f, IDC_U_AUTO, ROW_CHECK, T(U_AUTO), 32);
+        card_close(f);
+        if (!S.portable)
+            footnote(f, IDC_U_STATUS, 40);
         break;
     }
-    case PG_ABOUT:
-        full(f, IDC_VERSION, ROW_TEXT, NULL, 30);
-        full(f, IDC_TAGLINE, ROW_TEXT, T(TAGLINE), 25);
-        full(f, IDC_LICENSE, ROW_TEXT, T(A_LICENSE), 25);
-        full(f, IDC_PROJECT, ROW_ACTION, T(P_GITHUB), 32);
+    case PG_ABOUT: {
+        card_open(f);
+        f->center = true;
+        int icon = dip(p, 64);
+        f->y += dip(p, 24);
+        deck[which].icon = (RECT){f->left + (f->width - icon) / 2, f->y, f->left + (f->width + icon) / 2, f->y + icon};
+        f->y += icon + dip(p, 14);
+        about_line(f, IDC_VERSION, ROW_HEAD, NULL, LOOK_PLAIN);
+        about_line(f, IDC_TAGLINE, ROW_TEXT, T(TAGLINE), LOOK_PLAIN);
+        about_line(f, IDC_LICENSE, ROW_TEXT, T(A_LICENSE), LOOK_MUTED);
+        int a = action_width(f, T(P_GITHUB)), bh = button_height(f, T(P_GITHUB), a);
+        f->y += dip(p, 8);
+        widget(f, IDC_PROJECT, ROW_ACTION, T(P_GITHUB), f->left + (f->width - a) / 2, f->y, a, bh);
+        f->y += bh + dip(p, 24);
+        f->center = false;
+        card_close(f);
         break;
+    }
     }
     if (which != PG_ABOUT && which != PG_OCR && which != PG_TRANSLATE && !(which == PG_UPDATE && S.portable)) {
-        f->y += dip(p, 18);
-        full(f, IDC_DEFAULTS, ROW_ACTION, T(DEFAULTS), 30);
+        f->y += dip(p, 6);
+        int a = action_width(f, T(DEFAULTS)), bh = button_height(f, T(DEFAULTS), a);
+        widget(f, IDC_DEFAULTS, ROW_ACTION, T(DEFAULTS), f->left, f->y, a, bh);
+        f->y += bh;
     }
     if (f->measure_dc)
         ReleaseDC(p, f->measure_dc);
     return f->y + pad;
+}
+
+/* Inside a card or on the canvas: what a control paints around itself. */
+static COLORREF ground(HWND h)
+{
+    HWND parent = GetParent(h);
+    for (int i = 0; parent && i < PG_COUNT; i++)
+        if (S.page[i] == parent) {
+            RECT r;
+            GetWindowRect(h, &r);
+            MapWindowPoints(NULL, parent, (POINT *)&r, 2);
+            POINT c = {(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+            for (int k = 0; k < deck[i].cards; k++)
+                if (PtInRect(&deck[i].card[k], c))
+                    return style.card;
+            return style.paper;
+        }
+    return style.rail;
+}
+/* The canvas, the cards with their hairlines and the wells of the text fields, composed
+ * off screen for the part to be erased. */
+static void paint_deck(HWND page, HDC dc)
+{
+    int which = -1;
+    for (int i = 0; i < PG_COUNT; i++)
+        if (S.page[i] == page)
+            which = i;
+    RECT clip;
+    int kind = GetClipBox(dc, &clip);
+    if (kind == ERROR || kind == NULLREGION || IsRectEmpty(&clip))
+        return;
+    int w = clip.right - clip.left, h = clip.bottom - clip.top;
+    BITMAPINFO bi = {.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}};
+    DWORD *bits = NULL;
+    HDC mem = which >= 0 ? CreateCompatibleDC(dc) : NULL;
+    HBITMAP bmp = mem ? CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&bits, NULL, 0) : NULL;
+    if (!bmp) {
+        if (mem)
+            DeleteDC(mem);
+        FillRect(dc, &clip, style.paper_brush);
+        return;
+    }
+    HGDIOBJ old = SelectObject(mem, bmp);
+    SetViewportOrgEx(mem, -clip.left, -clip.top, NULL);
+    DWORD fill = dib_color(style.paper);
+    for (size_t i = 0; i < (size_t)w * h; i++)
+        bits[i] = fill;
+    Pix saved = style.pix;
+    style.pix = (Pix){bits, w, h, clip.left, clip.top};
+    float radius = (float)dip(page, 10), well = (float)dip(page, 7);
+    RECT r;
+    for (int k = 0; k < deck[which].cards; k++) {
+        RECT c = deck[which].card[k];
+        if (!IntersectRect(&r, &c, &clip))
+            continue;
+        if (style.dark)
+            px_round((float)c.left, (float)c.top, (float)c.right, (float)c.bottom, radius, style.card);
+        else {
+            px_round((float)c.left, (float)c.top, (float)c.right, (float)c.bottom, radius,
+                     style.high ? style.ink : tone(style.line, style.ink, 10));
+            px_round(c.left + 1.f, c.top + 1.f, c.right - 1.f, c.bottom - 1.f, radius - 1.f, style.card);
+        }
+    }
+    for (int k = 0; k < deck[which].lines; k++) {
+        RECT l = deck[which].line[k];
+        if (IntersectRect(&r, &l, &clip))
+            px_round((float)l.left, (float)l.top, (float)l.right, (float)l.bottom, 0.f, style.line);
+    }
+    for (int k = 0; k < deck[which].wells; k++) {
+        RECT l = deck[which].well[k];
+        if (!IntersectRect(&r, &l, &clip) || !IsWindowVisible(GetDlgItem(page, which == PG_HOTKEYS ? PREF_APPS_EDIT
+                                                                         : which == PG_RECORD ? IDC_REC_DIR
+                                                                                              : IDC_SAVE_DIR)))
+            continue;
+        if (style.high)
+            px_round((float)l.left, (float)l.top, (float)l.right, (float)l.bottom, well, style.ink);
+        px_round(l.left + (style.high ? 1.f : 0.f), l.top + (style.high ? 1.f : 0.f), l.right - (style.high ? 1.f : 0.f),
+                 l.bottom - (style.high ? 1.f : 0.f), well, style.field);
+    }
+    RECT icon = deck[which].icon;
+    if (!IsRectEmpty(&icon) && IntersectRect(&r, &icon, &clip)) {
+        int side = icon.right - icon.left;
+        HICON app = (HICON)LoadImageW(S.inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, side, side, LR_DEFAULTCOLOR);
+        if (app) {
+            GdiFlush();
+            DrawIconEx(mem, icon.left, icon.top, app, side, side, 0, NULL, DI_NORMAL);
+            DestroyIcon(app);
+        }
+    }
+    GdiFlush();
+    BitBlt(dc, clip.left, clip.top, w, h, mem, clip.left, clip.top, SRCCOPY);
+    style.pix = saved;
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
 }
