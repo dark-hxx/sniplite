@@ -1,5 +1,7 @@
 @echo off
 rem The three files of a release, into build\dist. Run build.bat first.
+rem Pass /published-ocr to reuse the original build\sniplite_ocr*.zip archives instead
+rem of rebuilding them from build\ocr. Their published sizes are still checked.
 rem
 rem   sniplite_win_setup_amd64.exe                    the installer. Its name never changes: installed
 rem                                                   copies ask for it by name when they update
@@ -19,7 +21,7 @@ rem                                     with OCR carries
 rem   build\sniplite_ocr_runtime.zip    the runtime files and the notice: what completes a module from
 rem                                     before they came with it
 rem
-rem This project publishes both once, under a tag of their own, which src\ocr_get.c names with the
+rem Upstream publishes both once, under a tag of their own, which src\ocr_get.c names with the
 rem size of each: the zips made here must have those sizes, so the program and what is published
 rem cannot drift apart. In both, msvcp140.dll is the last of the runtime files: src\ocr_get.c says why.
 rem
@@ -41,6 +43,8 @@ set D=build\dist
 if exist %D% rmdir /s /q %D%
 mkdir %D% || exit /b 1
 
+if /i "%~1"=="/published-ocr" goto archives
+
 for %%f in (%MODULE% %LICENSES%) do if not exist build\ocr\%%~nxf (
   echo build\ocr\%%~nxf is missing: the module's files belong in build\ocr
   exit /b 1
@@ -49,6 +53,9 @@ rem through more, the notice's lines end with CR LF whatever the checkout made o
 "%SystemRoot%\System32\more.com" < res\ocr-notice.txt > build\ocr\NOTICE.txt || exit /b 1
 "%TAR%" -a -c -f %ZIP% -C build %MODULE% ocr/NOTICE.txt %LICENSES% || exit /b 1
 "%TAR%" -a -c -f %RUNTIME_ZIP% -C build %RUNTIME% ocr/NOTICE.txt || exit /b 1
+:archives
+if not exist %ZIP% (echo %ZIP% is missing & exit /b 1)
+if not exist %RUNTIME_ZIP% (echo %RUNTIME_ZIP% is missing & exit /b 1)
 call :sized %ZIP% MODULE_BYTES || exit /b 1
 call :sized %RUNTIME_ZIP% RUNTIME_BYTES || exit /b 1
 
