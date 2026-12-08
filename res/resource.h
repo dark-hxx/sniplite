@@ -23,7 +23,7 @@
 #define IDC_VERSION 129
 #define IDC_HINT 130
 
-#define IDC_HK_FIELD 140 /* + HK_* - 1 */
+#define IDC_HK_FIELD 4000 /* + HK_* - 1 */
 #define IDC_HK_CLEAR 150 /* + HK_* - 1 */
 #define IDC_HK_STATE 160 /* + HK_* - 1 */
 #define IDC_HELPBTN 131
@@ -39,15 +39,18 @@
 #define IDC_HK_LABEL5 149
 
 /* explicit per-row ids (resource scripts cannot do arithmetic reliably) */
-#define IDC_HK_FIELD1 140
-#define IDC_HK_FIELD2 141
-#define IDC_HK_FIELD3 142
-#define IDC_HK_FIELD4 143
-#define IDC_HK_FIELD5 144
-#define IDC_HK_FIELD6 145
-#define IDC_HK_FIELD7 146
-#define IDC_HK_FIELD8 147
-#define IDC_HK_FIELD9 148
+#define IDC_HK_FIELD1 4000
+#define IDC_HK_FIELD2 4001
+#define IDC_HK_FIELD3 4002
+#define IDC_HK_FIELD4 4003
+#define IDC_HK_FIELD5 4004
+#define IDC_HK_FIELD6 4005
+#define IDC_HK_FIELD7 4006
+#define IDC_HK_FIELD8 4007
+#define IDC_HK_FIELD9 4008
+#define IDC_HK_FIELD10 4009
+#define IDC_HK_FIELD11 4010
+#define IDC_HK_FIELD12 4011
 #define IDC_HK_CLEAR1 150
 #define IDC_HK_CLEAR2 151
 #define IDC_HK_CLEAR3 152
@@ -192,3 +195,39 @@
 #define P_FORMAT_LABEL 3940
 #define P_FPS_LABEL 3941
 #define P_QUALITY_LABEL 3942
+
+/* Translation windows and the preferences entry. */
+#define PREF_TRANSLATE 3950
+#define TR_SERVICE 4100
+#define TR_SOURCE 4101
+#define TR_TARGET 4102
+#define TR_INPUT 4103
+#define TR_OUTPUT 4104
+#define TR_SEND 4105
+#define TR_COPY 4106
+#define TR_MANAGE 4107
+#define TR_STATUS_TEXT 4108
+#define TR_NAME 4109
+#define TR_TYPE 4110
+#define TR_URL 4111
+#define TR_MODEL 4112
+#define TR_AUTH 4113
+#define TR_HEADER 4114
+#define TR_KEY 4115
+#define TR_TIMEOUT 4116
+#define TR_OPTIONS 4117
+#define TR_ADD_CHAT 4118
+#define TR_ADD_HTTP 4119
+#define TR_DUPLICATE 4120
+#define TR_DELETE 4121
+#define TR_SAVE 4122
+#define TR_DEFAULT 4123
+#define TR_TEST 4124
+#define TR_SWAP 4125
+#define TR_CLEAR_KEY 4126
+#define TR_LABEL 4200
+
+#define TR_PICTURE 4300
+#define TR_OFFLINE_GET 4301
+#define IDR_TRANSLATE_LICENSE 4200
+#define IDR_TRANSLATE_NOTICE 4201

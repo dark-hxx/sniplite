@@ -292,10 +292,13 @@ HFUNC on_mouse_move, 32
         mov dword ptr [rip + O + OV_HOVER], eax
         mov dword ptr [rip + O + OV_TIP], 0
         mov esi, eax
+        cmp eax, B_TRANSLATE
+        je .Lmm_warmocr
         cmp eax, B_OCR                  /* about to be asked for the text: have the helper ready by the click */
         jb 1f
         cmp eax, B_OCRCOPY
         ja 1f
+.Lmm_warmocr:
         call ocr_warm
 1:
         mov rcx, qword ptr [rip + O + OV_HWND]

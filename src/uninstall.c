@@ -1,6 +1,6 @@
 /* `sniplite.exe --uninstall [/S]`: removes exactly what the installer and the app
  * created, by name: the Start menu folder, the Startup shortcut, the program files
- * and sniplite.ini next to this exe. Never deletes anything recursively; the folder
+ * and the INI files next to this exe. Never deletes anything recursively; the folder
  * itself is only removed when it is empty. The running exe is deleted by a small
  * hidden cmd.exe after this process exits. */
 #include "ocr.h"
@@ -8,6 +8,8 @@
 #include "install.h"
 #include "lang.h"
 #include "settings.h"
+#include "translate.h"
+#include "translate_offline.h"
 #include <shlobj.h>
 
 typedef HRESULT(WINAPI *PFN_SHGetFolderPathW)(HWND, int, HANDLE, DWORD, LPWSTR);
@@ -57,6 +59,15 @@ static HANDLE close_wait(HWND w, bool daemon)
     return NULL;
 }
 
+static BOOL CALLBACK close_translation(HWND window, LPARAM param)
+{
+    WCHAR name[64];
+    GetClassNameW(window, name, COUNTOF(name));
+    if (!lstrcmpW(name, TRANSLATE_CLASS))
+        wait_end(close_wait(window, false));
+    return TRUE;
+}
+
 int uninstall_main(bool silent)
 {
     WCHAR exe[MAX_PATH], dir[MAX_PATH], p[MAX_PATH], q[MAX_PATH];
@@ -79,6 +90,7 @@ int uninstall_main(bool silent)
     close_wait(FindWindowW(DAEMON_CLASS, NULL), true);
     wait_end(list);
     wait_end(prefs);
+    EnumWindows(close_translation, 0);
 
     HMODULE sh = LoadLibraryW(L"shell32.dll");
     PFN_SHGetFolderPathW get = sh ? (PFN_SHGetFolderPathW)(void *)GetProcAddress(sh, "SHGetFolderPathW") : NULL;
@@ -98,7 +110,8 @@ int uninstall_main(bool silent)
 
     for (int i = 0; i < 20 && !ocr_remove(); i++) /* the text recognition module; its helper may take a moment to leave */
         Sleep(100);
-    static const WCHAR *files[] = {L"sniplite.com", L"sniplite.ini", L"sniplite.exe.new", L"sniplite.com.new"};
+    tr_offline_remove();
+    static const WCHAR *files[] = {L"sniplite.com", L"sniplite.ini", L"translate.ini", L"sniplite.exe.new", L"sniplite.com.new"};
     for (int i = 0; i < COUNTOF(files); i++)
         if (join(p, dir, files[i]))
             DeleteFileW(p);

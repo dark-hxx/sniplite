@@ -9,6 +9,7 @@
  * background process. */
 #include <math.h>
 #include "settings.h"
+#include "translate.h"
 #include <dwmapi.h>
 #include "config.h"
 #include "draw.h"
@@ -44,9 +45,9 @@ typedef LRESULT(WINAPI *PFN_DefSubclassProc)(HWND, UINT, WPARAM, LPARAM);
 #define WM_APP_OCR_DONE (WM_APP + 26)     /* wParam = OCR_GET_... */
 #define WM_APP_SAVE_FAILED (WM_APP + 27)  /* sniplite.ini could not be written */
 
-enum { PG_GENERAL, PG_CAPTURE, PG_PIN, PG_RECORD, PG_PICKER, PG_OCR, PG_HOTKEYS, PG_UPDATE, PG_ABOUT, PG_COUNT };
+enum { PG_GENERAL, PG_CAPTURE, PG_PIN, PG_RECORD, PG_PICKER, PG_OCR, PG_TRANSLATE, PG_HOTKEYS, PG_UPDATE, PG_ABOUT, PG_COUNT };
 static const int kTabLabels[PG_COUNT] = {S_TAB_GENERAL, S_TAB_CAPTURE, S_G_PINS_GROUP, S_P_RECORD, S_P_PICKER,
-                                         S_TAB_OCR,     S_TAB_HOTKEYS, S_TAB_UPDATE,   S_TAB_ABOUT};
+                                         S_TAB_OCR, S_TR_TRANSLATE, S_TAB_HOTKEYS, S_TAB_UPDATE,   S_TAB_ABOUT};
 static const WCHAR kViewport[] = L"sniplite.settings.viewport";
 
 static struct {
@@ -1167,7 +1168,7 @@ static void page_command(HWND page, int id, int code, HWND ctl)
         }
         return;
     }
-    if (id >= IDC_HK_FIELD1 && id <= IDC_HK_FIELD9) {
+    if (id >= IDC_HK_FIELD1 && id < IDC_HK_FIELD1 + HK_COUNT - 1) {
         int hk = id - IDC_HK_FIELD1 + 1;
         if (code == HKN_BEGIN) {
             daemon_cmd(L"_hotkeys", L"off"); /* let our own hotkeys reach the field */
@@ -1189,6 +1190,9 @@ static void page_command(HWND page, int id, int code, HWND ctl)
     if (code != BN_CLICKED)
         return;
     switch (id) {
+    case PREF_TRANSLATE:
+        translate_manage(S.dlg);
+        break;
     case PREF_RECORD_KEYS:
     case PREF_PICK_KEYS:
         select_page(PG_HOTKEYS);
@@ -2225,6 +2229,7 @@ int settings_main(HINSTANCE inst, const WCHAR *page)
     S.ocr_auto = page && arg_eq(page, L"ocr-install"); /* from the installer: download the module at once */
     S.start_page = !page                                  ? PG_GENERAL
                    : arg_eq(page, L"update")              ? PG_UPDATE
+                   : arg_eq(page, L"translate")            ? PG_TRANSLATE
                    : arg_eq(page, L"ocr") || S.ocr_auto   ? PG_OCR
                    : arg_eq(page, L"about")               ? PG_ABOUT
                    : arg_eq(page, L"capture")             ? PG_CAPTURE

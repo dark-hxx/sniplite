@@ -34,6 +34,7 @@
 #define IPC_REQ   0x4C534E01u
 #define IPC_REPLY 0x4C534E02u
 #define IPC_DONE  0x4C534E03u /* the answer that was pending: '0' + the exit code, then the text */
+#define IPC_PIN   0x4C534E04u /* bounded image payload, owned and validated by pin.c */
 #define IPC_BASE  0x1000 /* WM_COPYDATA result = IPC_BASE + exit code */
 #define IPC_PENDING (IPC_BASE + 256) /* WM_COPYDATA result: the answer comes later, as IPC_DONE to the reply window */
 #define IPC_SEP   L'\x1F'
@@ -46,12 +47,12 @@ enum {
     EXIT_NOT_RUNNING = 3,
     EXIT_NOTHING = 4,
     EXIT_HOTKEY = 5,
-    EXIT_CANCELLED = 6, /* `capture --wait`: the capture ended without anything coming out */
+    EXIT_CANCELLED = 6, /* capture cancelled, or translation interrupted by Ctrl+C */
 };
 
 /* Private window messages of the daemon window. */
 #define WM_APP_GPU_READY (WM_APP + 1) /* lParam = GpuState* built on a worker thread */
-#define WM_APP_OCR_THEN (WM_APP + 4)  /* a capture started for its text has its selection: wParam = 1 show it, 2 copy it */
+#define WM_APP_OCR_THEN (WM_APP + 4)  /* a capture started for its text has its selection: wParam = 1 show it, 2 copy it, 3 translate it */
 /* wParam 0: a capture of `capture` closed (capture_closing); 1: something a once process waits for ended (main.c) */
 #define WM_APP_CAPTURE_END (WM_APP + 8)
 

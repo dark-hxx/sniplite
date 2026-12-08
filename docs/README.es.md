@@ -25,7 +25,7 @@
 ## Características
 
 - **Rápido**: pulsa F1 y la captura está ahí, antes que en el 99 % de las herramientas de captura
-- **Ligero**: unos 460 KB, sin nada más que instalar; el núcleo de captura y dibujo está escrito en ensamblador
+- **Ligero**: unos 500 KB, sin nada más que instalar; el núcleo de captura y dibujo está escrito en ensamblador
 - **Fijar**: fija una captura por encima de todas las ventanas para tenerla a la vista mientras trabajas
 - **Completo**: capturas, imágenes fijadas, flechas, texto, mosaico, foco, lupa: no falta nada
 - **Medir**: una regla de pantalla mide la distancia, el tamaño y el ángulo entre dos puntos; Mayús ajusta a 0°/45°/90°, Alt mide desde el centro e Intro copia la lectura; la regla de borde mantiene marcas en el borde superior e izquierdo, con una cruz fina que sigue el ratón, un cuadro de coordenadas y una lupa de píxeles al detenerse
@@ -156,9 +156,20 @@ Haz clic en «Desinstalar sniplite» en la carpeta sniplite del menú Inicio. Se
 
 Sí. Ejecuta `sniplite help` para ver los comandos.
 
+
+## Traducción en línea
+
+Abre Traducir desde la bandeja para escribir o pegar texto, o desde el panel OCR de una captura o imagen fijada. El original y la traducción aparecen en paralelo; copia el resultado con su botón. La traducción de texto no requiere el módulo OCR.
+
+Ajustes → Traducir permite gestionar Google gratuito integrado y servicios personalizados Chat Completions / HTTP JSON. Introduce URL, modelo y autenticación, guarda, prueba y establece el servicio predeterminado. El texto se envía solo al solicitarlo, sin cambiar automáticamente de proveedor. Las claves de `translate.ini` se cifran para el usuario actual de Windows y deben introducirse de nuevo en otro equipo. La traducción de capturas y « Traducir imagen » de OCR permiten alternar original/traducción, copiar, guardar y fijar. Se toma el color del fondo y se ajusta el texto al área; si no cabe, se conserva el texto sin exportar una imagen recortada. Elige Sin conexión (Bergamot), indica los idiomas de origen/destino e instala los paquetes necesarios. Los modelos se descargan bajo demanda y no se incluyen en el instalador básico; las solicitudes sin conexión nunca pasan automáticamente a servicios en línea.
+
+Tras seleccionar una región, pulsa « 文/A », entre Copiar texto y Fijar, para traducirla. Si falta OCR, se abren los ajustes de instalación del módulo.
+
+Traduce el portapapeles o una región desde la bandeja, con tres atajos opcionales sin asignar por defecto. CLI: `sniplite translate --text "Hello" --to es --json`. Admite `--clipboard`, `--stdin` UTF-8, `--image` (requiere OCR), `--list` y cancelación con Ctrl+C. `--window` / `--capture` solo abren la interfaz.
+
 ## Ajustes
 
-Los ajustes tienen nueve páginas en una barra lateral: General, Captura, Imágenes fijadas, Grabación, Cuentagotas, OCR, Atajos, Actualización y Acerca de. La ventana admite temas claro, oscuro y del sistema. Grabación permite configurar MP4/GIF, fotogramas por segundo, audio, cuenta atrás, cursor y resaltado de clics. El menú de la bandeja muestra el submenú de imágenes fijadas solo cuando existen, y permite pausar, reanudar o detener una grabación. La regla, las escalas de los bordes y la retícula están en el submenú de la regla; Actualización y Acerca de están en los ajustes. `sniplite settings record` abre Grabación directamente; también admite `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `update` y `about`.
+Los ajustes tienen diez páginas en una barra lateral: General, Captura, Imágenes fijadas, Grabación, Cuentagotas, OCR, Traducir, Atajos, Actualización y Acerca de. La ventana admite temas claro, oscuro y del sistema. Grabación permite configurar MP4/GIF, fotogramas por segundo, audio, cuenta atrás, cursor y resaltado de clics. El menú de la bandeja muestra el submenú de imágenes fijadas solo cuando existen, y permite pausar, reanudar o detener una grabación. La regla, las escalas de los bordes y la retícula están en el submenú de la regla; Actualización y Acerca de están en los ajustes. `sniplite settings record` abre Grabación directamente; también admite `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `translate`, `update` y `about`.
 
 ## Compilarlo tú mismo
 

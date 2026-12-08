@@ -555,3 +555,27 @@ void pin_close_all(void)
 }
 
 int pin_count(void) { return P.count; }
+
+typedef struct { int32_t w, h; uint32_t pixels[]; } PinWire;
+#define PIN_WIRE_LIMIT (256u * 1024 * 1024)
+bool pin_send(const Img *image)
+{
+    HWND daemon = ipc_find(); if (!daemon) return false;
+    uint64_t size = sizeof(PinWire) + (uint64_t)image->w * image->h * 4;
+    if (size > PIN_WIRE_LIMIT) return false;
+    PinWire *wire = mem_alloc((size_t)size); if (!wire) return false;
+    wire->w = image->w; wire->h = image->h;
+    memcpy(wire->pixels, image->px, (size_t)size - sizeof *wire);
+    COPYDATASTRUCT data = {IPC_PIN, (DWORD)size, wire}; DWORD_PTR result = 0;
+    bool ok = SendMessageTimeoutW(daemon, WM_COPYDATA, 0, (LPARAM)&data, SMTO_ABORTIFHUNG, 5000, &result) && result == IPC_BASE + EXIT_OK;
+    mem_free(wire); return ok;
+}
+bool pin_receive(const COPYDATASTRUCT *data)
+{
+    if (!data->lpData || data->cbData < sizeof(PinWire) || data->cbData > PIN_WIRE_LIMIT) return false;
+    const PinWire *wire = data->lpData;
+    if (wire->w <= 0 || wire->h <= 0 || sizeof *wire + (uint64_t)wire->w * wire->h * 4 != data->cbData) return false;
+    Img image = {0}; if (!img_create(&image, wire->w, wire->h)) return false;
+    memcpy(image.px, wire->pixels, data->cbData - sizeof *wire);
+    return pin_add(&image, 0, 0, true);
+}

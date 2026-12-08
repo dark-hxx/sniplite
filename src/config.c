@@ -123,7 +123,8 @@ void config_path(WCHAR *out, int cap) { ini_path(out, cap); }
 
 static const WCHAR *kHkKeys[HK_COUNT] = {NULL,           L"hotkey",        L"copy_hotkey",   L"quick_hotkey",
                                          L"pin_hotkey",   L"toggle_hotkey", L"pick_hotkey",   L"record_hotkey",
-                                         L"ocr_hotkey",   L"ocr_copy_hotkey"};
+                                         L"ocr_hotkey",   L"ocr_copy_hotkey", L"translate_hotkey",
+                                         L"translate_clipboard_hotkey", L"translate_capture_hotkey"};
 static const WCHAR *kThemes[] = {L"auto", L"light", L"dark"}; /* by THEME_* */
 static const WCHAR *kDetects[] = {L"controls", L"windows", L"elements"}; /* by DETECT_* */
 static const WCHAR *kRecFormats[] = {L"mp4", L"gif"}; /* by REC_FMT_* */

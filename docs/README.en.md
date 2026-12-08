@@ -25,7 +25,7 @@
 ## Features
 
 - **Fast**: press F1 and the screenshot is there, sooner than in 99% of screenshot tools
-- **Light**: about 460 KB, nothing else to install; the capture and drawing core is written in assembly
+- **Light**: about 500 KB, nothing else to install; the capture and drawing core is written in assembly
 - **Pins**: pin a screenshot on top of every other window, so it stays in view while you work
 - **Complete**: screenshots, pins, arrows, text, mosaic, spotlight, magnifier: it is all there
 - **Measure**: a screen ruler measures the distance, size and angle between two points; Shift snaps to 0°/45°/90°, Alt measures from the centre, Enter copies the readout; an edge ruler keeps ticks along the top and left edges, and a crosshair follows the mouse with a coordinate box when it stops and a pixel loupe — the two run and switch independently in the tray menu
@@ -162,9 +162,20 @@ Click "Uninstall sniplite" in the sniplite folder of the Start menu. The program
 
 Yes. Run `sniplite help` to see it.
 
+
+## Online translation
+
+Open Translate from the tray to type or paste text, or click Translate in a screenshot or pinned image’s OCR panel. Read the original and translation side by side and copy the result explicitly. Text translation works without the OCR module.
+
+Settings → Translate manages the built-in free Google service and custom Chat Completions / HTTP JSON services. Enter the URL, model and authentication, then save, test and set the default. Text is sent only on submission, with no automatic provider fallback. Keys in `translate.ini` are encrypted for the current Windows user and must be entered again on another computer. Screenshot translation and OCR’s “Translate image” generate an image preview with original/translated switching, copy, save and pin. Background sampling and fitted text work best on plain backgrounds; if text will not fit, the text result remains available and no clipped image is exported. Select Offline (Bergamot), choose explicit source/target languages and install the required language packs. Models are optional downloads, excluded from the base installer; offline requests never fall back online.
+
+After selecting a capture region, click the “文/A” button between Copy text and Pin to translate it. If OCR is missing, the button opens the module installation settings.
+
+Translate clipboard text or a screen region from the tray, with three optional shortcuts in Hotkeys (unbound by default). CLI: `sniplite translate --text "Hello" --to zh-CN --json`; also supports `--clipboard`, UTF-8 `--stdin`, `--image` (requires OCR), `--list`, and Ctrl+C cancellation. `--window` / `--capture` only launch the GUI workflow.
+
 ## Settings
 
-Settings now has a sidebar with nine pages: General, Capture, Pins, Recording, Color picker, OCR, Hotkeys, Update and About. Light, dark and system themes apply to the window. Recording settings include MP4/GIF, frame rate, audio, countdown, cursor and click highlights. The tray menu shows a Pins submenu only when pins exist, and pause/resume/stop actions during recording. Ruler, edge ruler and crosshair controls share the ruler submenu; Update and About are in Settings. Use `sniplite settings record` to open Recording directly; `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `update` and `about` also work.
+Settings now has a sidebar with ten pages: General, Capture, Pins, Recording, Color picker, OCR, Translate, Hotkeys, Update and About. Light, dark and system themes apply to the window. Recording settings include MP4/GIF, frame rate, audio, countdown, cursor and click highlights. The tray menu shows a Pins submenu only when pins exist, and pause/resume/stop actions during recording. Ruler, edge ruler and crosshair controls share the ruler submenu; Update and About are in Settings. Use `sniplite settings record` to open Recording directly; `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `translate`, `update` and `about` also work.
 
 ## Build it yourself
 

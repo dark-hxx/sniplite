@@ -23,8 +23,11 @@ sniplite 面向 Windows 10/11 x64，使用 C11 和 x86-64 汇编，直接调用 
 | 图片与贴图 | `image.S` / `image.h`：图片编解码、剪贴板、保存对话框；`pin.c`：贴图窗口 |
 | 扩展工具 | `scroll.c`：滚动拼接长截图；`ruler.c` / `ruler_win.c`：测量、边缘刻度尺和十字线 |
 | OCR | `ocr.c`：本地推理；`ocr_ui.c`：交互；`ocr_table.c`：表格输出；`ocr_get.c`：模块下载、校验和解包；`ort.h`：所需 ONNX Runtime C 接口声明 |
+| 翻译 | `translate.c` / `translate.h`：在线请求与适配器；`translate_config.c`：服务配置、DPAPI 凭据；`translate_ui.c`：辅助进程内的文本对照窗口及服务管理；`translate_cli.c`：控制台翻译、UTF-8 输入及图片 OCR 辅助进程；`translate_picture.c`：OCR 快照、译图排版与预览；`translate_offline.c`：可选原生引擎的下载、校验和子进程推理 |
+| 模块校验 | `module_archive.c` / `module_archive.h`：OCR 与离线翻译共用的 SHA-256、受限 DEFLATE 解码；离线版本清单在 `translate_engine.inc`、`translate_models.inc` |
+| 网络与 JSON | `http.c` / `http.h`：按需加载 WinHTTP，供更新、下载和翻译使用；翻译请求异步取消、限制响应体并禁止自动重定向；`json.c` / `json.h`：受限 JSON 解析、JSON Pointer 和模板字符串替换 |
 | 录屏 | `rec.c`：区域准备、倒计时及控制界面；`rec_av.c`：DXGI/GDI 捕获、MP4/GIF 编码、可选 WASAPI 音频及光标/点击效果 |
-| 配置与语言 | `config.c` / `config.h`：INI 配置；`settings.c`：首选项行为，`preferences_pages.inc` / `preferences_style.inc`：九页布局与主题绘制，`ripple.c` / `ripple.h`：按钮动画；`lang.c` / `lang.h` / `lang.inc` / `lang_text.h`：八语言文案及 C、汇编访问接口 |
+| 配置与语言 | `config.c` / `config.h`：INI 配置；`settings.c`：首选项行为，`preferences_pages.inc` / `preferences_style.inc`：十页布局与主题绘制，`ripple.c` / `ripple.h`：按钮动画；`lang.c` / `lang.h` / `lang.inc` / `lang_text.h`：八语言文案及 C、汇编访问接口 |
 | 公共基础 | `common.h` / `util.c`：内存、字符串、参数、几何、图像及系统工具；`crt.c`：程序实际需要的少量 C 库函数实现 |
 | 安装与更新 | `setup.c`、`install.h`、`update.c`、`uninstall.c`；资源定义在 `res/` |
 
@@ -70,6 +73,7 @@ sniplite 面向 Windows 10/11 x64，使用 C11 和 x86-64 汇编，直接调用 
 - 面向用户的新增文本集中放入 `src/lang_text.h`，按既有顺序提供简中、繁中、英文、日文、韩文、法文、德文、西文八列；各语言格式占位符的类型和顺序必须一致。
 - C 使用 `T(name)`，汇编使用 `lang.inc` 的 `TR` 宏；不要硬编码已可翻译的文案，也不要长期缓存语言切换前的文本指针。注意 `CONSOLE`、`SETUP` 和主程序的条件编译分区。
 - 新配置同时更新默认值、读取、写入、设置界面及需要的帮助说明，保持旧 INI 可用。不要让测试或验证意外覆盖用户的真实配置。
+- 翻译服务保存在独立 `translate.ini`，密钥使用当前用户 DPAPI，不写入命令行或日志。GUI 请求只在辅助进程内执行，CLI 数据请求在控制台进程内执行，均不阻塞常驻进程；不自动跨服务回退。离线引擎只在专用子进程加载，原文通过继承共享内存传递；模型固定版本、大小与 SHA-256，放在可选 `translate-offline/` 中，不随基础安装包发布。译图贴图通过 `IPC_PIN` 的受限像素消息交给主进程，不写剪贴板或临时图片文件；验证尺寸、字节数与 256 MiB 消息上限。图片翻译保留 OCR 坐标和原图快照，无法完整排版时禁止导出截断译图。修改 HTTP 共性实现时同时检查更新与 OCR 下载的重定向和状态码语义。
 - 资源 ID 统一维护于 `res/resource.h` 并与 `.rc` 文件一致。功能或快捷键变化时同步相关 README；各语言文档保持对应关系，避免静默遗漏翻译。
 
 ## 开发与验证流程

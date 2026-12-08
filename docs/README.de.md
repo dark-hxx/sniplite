@@ -25,7 +25,7 @@
 ## Merkmale
 
 - **Schnell**: F1 drücken, und der Screenshot ist da, schneller als bei 99 % der Screenshot-Programme
-- **Schlank**: etwa 460 KB, nichts weiter zu installieren; der Kern für Aufnahme und Zeichnen ist in Assembler geschrieben
+- **Schlank**: etwa 500 KB, nichts weiter zu installieren; der Kern für Aufnahme und Zeichnen ist in Assembler geschrieben
 - **Pins**: einen Screenshot über allen Fenstern anheften, damit er beim Arbeiten im Blick bleibt
 - **Komplett**: Screenshots, Pins, Pfeile, Text, Verpixeln, Spotlight, Lupe, alles dabei
 - **Messen**: Ein Bildschirmlinieal misst Abstand, Größe und Winkel zwischen zwei Punkten; Umschalt rastet auf 0°/45°/90° ein, Alt misst von der Mitte aus, Enter kopiert den Messwert; das Randlineal zeigt dauerhaft Skalen am oberen und linken Bildschirmrand, ein dünnes Fadenkreuz folgt der Maus und zeigt beim Anhalten die Koordinaten samt Pixel-Lupe
@@ -156,9 +156,20 @@ Klicken Sie im Startmenü im Ordner sniplite auf „sniplite deinstallieren“. 
 
 Ja. `sniplite help` zeigt alle Befehle.
 
+
+## Online-Übersetzung
+
+Öffnen Sie Übersetzen im Tray-Menü, um Text einzugeben oder einzufügen, oder im OCR-Fenster eines Bildschirmfotos bzw. angehefteten Bildes. Original und Übersetzung stehen nebeneinander; das Ergebnis wird über eine eigene Schaltfläche kopiert. Textübersetzung benötigt kein OCR-Modul.
+
+Einstellungen → Übersetzen verwaltet den integrierten kostenlosen Google-Dienst und eigene Chat-Completions-/HTTP-JSON-Dienste. URL, Modell und Authentifizierung eingeben, speichern, testen und als Standard auswählen. Text wird nur nach manueller Anforderung gesendet; es gibt keinen automatischen Wechsel zu anderen Diensten. Schlüssel in `translate.ini` sind für den aktuellen Windows-Benutzer verschlüsselt und müssen auf einem anderen PC erneut eingegeben werden. Screenshot-Übersetzung und „Bild übersetzen“ im OCR-Fenster erzeugen eine Vorschau mit Original/Übersetzung, Kopieren, Speichern und Anheften. Hintergrundfarben werden abgetastet und Texte eingepasst; bei Platzmangel bleibt das Textergebnis ohne abgeschnittenes Bild erhalten. Offline (Bergamot) wählen, Ausgangs-/Zielsprache angeben und benötigte Sprachpakete installieren. Modelle werden bei Bedarf geladen und sind nicht im Basisinstaller enthalten. Offline-Anfragen wechseln niemals automatisch ins Internet.
+
+Nach der Bereichsauswahl übersetzt „文/A“ zwischen Text kopieren und Anheften den ausgewählten Bereich. Fehlt OCR, öffnet die Schaltfläche die Moduleinstellungen zur Installation.
+
+Zwischenablage oder Bildschirmbereich über das Tray übersetzen; drei optionale Tastenkürzel sind standardmäßig unbelegt. CLI: `sniplite translate --text "Hello" --to de --json`. Unterstützt auch `--clipboard`, UTF-8 `--stdin`, `--image` (OCR erforderlich), `--list` und Abbruch mit Ctrl+C. `--window` / `--capture` starten nur die Oberfläche.
+
 ## Einstellungen
 
-Die Einstellungen haben neun Seiten in einer Seitenleiste: Allgemein, Aufnahme, Pins, Videoaufnahme, Farbpipette, OCR, Tastenkürzel, Update und Über. Das Fenster unterstützt ein helles, dunkles oder systemgesteuertes Design. Die Aufnahmeseite bietet MP4/GIF, Bildrate, Audio, Countdown, Mauszeiger und Klickmarkierungen. Das Tray-Menü zeigt das Pin-Untermenü nur bei vorhandenen Pins und bietet während der Aufnahme Pause, Fortsetzen und Beenden. Lineal, Randlineal und Fadenkreuz liegen im Lineal-Untermenü; Update und Über in den Einstellungen. `sniplite settings record` öffnet die Aufnahmeseite direkt; auch `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `update` und `about` werden unterstützt.
+Die Einstellungen haben zehn Seiten in einer Seitenleiste: Allgemein, Aufnahme, Pins, Videoaufnahme, Farbpipette, OCR, Übersetzen, Tastenkürzel, Update und Über. Das Fenster unterstützt ein helles, dunkles oder systemgesteuertes Design. Die Aufnahmeseite bietet MP4/GIF, Bildrate, Audio, Countdown, Mauszeiger und Klickmarkierungen. Das Tray-Menü zeigt das Pin-Untermenü nur bei vorhandenen Pins und bietet während der Aufnahme Pause, Fortsetzen und Beenden. Lineal, Randlineal und Fadenkreuz liegen im Lineal-Untermenü; Update und Über in den Einstellungen. `sniplite settings record` öffnet die Aufnahmeseite direkt; auch `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `translate`, `update` und `about` werden unterstützt.
 
 ## Selbst bauen
 

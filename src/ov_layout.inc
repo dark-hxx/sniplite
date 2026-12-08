@@ -67,8 +67,9 @@
 #define B_BACK                       30
 #define B_REC                        31
 #define B_GIF                        32
-#define B_LAST                       B_GIF /* the commands are B_UNDO .. B_LAST */
-#define TB_ITEMS                     24    /* entries of kTbOrder, separators included; kTbPlain has two less */
+#define B_TRANSLATE                  33
+#define B_LAST                       B_TRANSLATE /* the commands are B_UNDO .. B_LAST */
+#define TB_ITEMS                     25    /* entries of kTbOrder, separators included; kTbPlain has two less */
 #define B_SIZE                       40
 #define B_COLOR                      50
 #define B_CUSTOM                     58 /* custom color swatch and color dialog */
@@ -81,6 +82,7 @@
 #define ACT_LONG                     4
 #define ACT_RECORD                   5
 #define ACT_GIF                      6
+#define ACT_TRANSLATE                7
 #define SHOT_MAX_TILES               16
 
 /* Tile */

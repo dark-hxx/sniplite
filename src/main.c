@@ -13,6 +13,8 @@
 #include "rec.h"
 #include "ruler_win.h"
 #include "settings.h"
+#include "translate.h"
+#include "translate_offline.h"
 #include "shot.h"
 #include "update.h"
 #include "resource.h"
@@ -85,9 +87,9 @@ static void hotkey_apply(int id, UINT mod, UINT vk)
     k->mod = mod;
     k->vk = vk;
     hotkey_format(mod, vk, k->text);
-    /* the two for text only while there is a module to read it: without one they would take keys for nothing.
+    /* OCR actions only while there is a module to read text: otherwise they would take keys for nothing.
      * None while they step aside for the program in front: its own keys reach it. */
-    bool wanted = vk && (id < HK_OCR || ocr_there);
+    bool wanted = vk && (!(id == HK_OCR || id == HK_OCRCOPY || id == HK_TRANSLATE_CAPTURE) || ocr_there);
     k->ok = !wanted || D.aside || D.hk_disabled || RegisterHotKey(D.hwnd, id, mod | MOD_NOREPEAT, vk);
 }
 
@@ -320,7 +322,8 @@ static bool out_path(const WCHAR *cwd, const WCHAR *file, WCHAR *out, int cap, b
 static const WCHAR *kHkOpts[HK_COUNT + 1] = {NULL,           L"--hotkey",        L"--copy-hotkey",
                                              L"--quick-hotkey", L"--pin-hotkey",    L"--toggle-hotkey",
                                              L"--pick-hotkey",  L"--record-hotkey", L"--ocr-hotkey",
-                                             L"--ocr-copy-hotkey"};
+                                             L"--ocr-copy-hotkey", L"--translate-hotkey", L"--translate-clipboard-hotkey",
+                                             L"--translate-capture-hotkey"};
 
 static bool start_opts_parse(int argc, WCHAR **argv, StartOpts *so, Str *err)
 {
@@ -364,10 +367,16 @@ static void add_label(Str *out, const WCHAR *label)
 
 static void status_text(Str *out)
 {
+    static const int labels[HK_COUNT] = {
+        [HK_CAPTURE] = S_ST_HK_CAPTURE, [HK_COPY] = S_ST_HK_COPY, [HK_QUICK] = S_ST_HK_QUICK,
+        [HK_PIN] = S_ST_HK_PIN, [HK_TOGGLE] = S_ST_HK_TOGGLE, [HK_PICK] = S_ST_HK_PICK,
+        [HK_RECORD] = S_ST_HK_RECORD, [HK_OCR] = S_ST_HK_OCR, [HK_OCRCOPY] = S_ST_HK_OCRCOPY,
+        [HK_TRANSLATE] = S_TR_TRANSLATE, [HK_TRANSLATE_CLIP] = S_TR_CLIPBOARD,
+        [HK_TRANSLATE_CAPTURE] = S_TR_CAPTURE};
     str_addf(out, T(ST_RUNNING), SNIPLITE_VERSION, GetCurrentProcessId());
     for (int id = 1; id < HK_COUNT; id++) {
         const Hotkey *k = &D.hk[id];
-        add_label(out, g_tr[S_ST_HK_CAPTURE + id - 1]);
+        add_label(out, g_tr[labels[id]]);
         str_addf(out, L"%s%s\n", k->vk ? k->text : T(UNSET), k->ok ? L"" : T(ST_HK_FAILED));
     }
     const WCHAR *b = shot_backend();
@@ -391,7 +400,8 @@ static void status_text(Str *out)
 static void status_json(Str *out)
 {
     static const WCHAR *keys[HK_COUNT] = {NULL,      L"capture",     L"copy",   L"quick", L"pin",
-                                          L"toggle_pins", L"picker", L"record", L"ocr",   L"ocr_copy"};
+                                          L"toggle_pins", L"picker", L"record", L"ocr",   L"ocr_copy",
+                                          L"translate", L"translate_clipboard", L"translate_capture"};
     str_addf(out, L"{\"running\":true,\"version\":\"%s\",\"pid\":%lu,\"backend\":\"%s\",\"capturing\":%s,\"pins\":%d,",
              SNIPLITE_VERSION, GetCurrentProcessId(), shot_backend(), ov_active() ? L"true" : L"false", pin_count());
     str_add(out, L"\"hotkeys\":{");
@@ -960,6 +970,17 @@ static int cmd_run(int argc, WCHAR **argv, const WCHAR *cwd, Str *out)
         }
         return EXIT_OK;
     }
+    if (arg_eq(c, L"translate")) {
+        static const WCHAR *flags[] = {L"--json", L"--capture", L"--window", NULL};
+        static const WCHAR *opts[] = {NULL};
+        if (!args_valid(argc, argv, flags, opts, 0, out) ||
+            (opt_has(argc, argv, L"--capture") && opt_has(argc, argv, L"--window")))
+            return EXIT_USAGE;
+        bool capture = opt_has(argc, argv, L"--capture");
+        bool ok = capture ? ocr_capture_mode(3) : translate_launch(false);
+        if (json) str_addf(out, L"{\"ok\":%s,\"mode\":\"%s\"}\n", ok ? L"true" : L"false", capture ? L"capture" : L"window");
+        return ok ? EXIT_OK : EXIT_FAIL;
+    }
     if (arg_eq(c, L"ocr")) { /* a capture for its text: shown beside the selection, or with --copy copied at once */
         ocr_capture(opt_has(argc, argv, L"--copy"));
         return EXIT_OK;
@@ -982,7 +1003,7 @@ static int cmd_run(int argc, WCHAR **argv, const WCHAR *cwd, Str *out)
         if (arg_eq(c, L"_reload"))
             reload();
         for (int id = 1; id < HK_COUNT; id++) /* 1 registered or stepping aside, 0 failed, 2 none */
-            str_addf(out, L"%d ", !D.hk[id].vk || ((id == HK_OCR || id == HK_OCRCOPY) && !ocr_there) ? 2
+            str_addf(out, L"%d ", !D.hk[id].vk || ((id == HK_OCR || id == HK_OCRCOPY || id == HK_TRANSLATE_CAPTURE) && !ocr_there) ? 2
                                    : D.hk[id].ok ? 1 : 0);
         return EXIT_OK;
     }
@@ -1003,7 +1024,7 @@ static int cmd_run(int argc, WCHAR **argv, const WCHAR *cwd, Str *out)
     /* sniplite was started while it runs (_again), or `settings`; `settings update`, `settings ocr`,
      * `settings about`: on that tab */
     if (arg_eq(c, L"_again") || arg_eq(c, L"settings")) {
-        static const WCHAR *pages[] = {L"update", L"ocr", L"about", L"hotkeys", L"capture", L"pin", L"record", L"picker"};
+        static const WCHAR *pages[] = {L"update", L"ocr", L"about", L"hotkeys", L"capture", L"pin", L"record", L"picker", L"translate"};
         const WCHAR *page = NULL;
         for (int i = 0; argc > 1 && i < COUNTOF(pages); i++)
             if (arg_eq(argv[1], pages[i]))
@@ -1026,6 +1047,7 @@ static int cmd_run(int argc, WCHAR **argv, const WCHAR *cwd, Str *out)
 
 static LRESULT ipc_handle(HWND h, HWND reply, const COPYDATASTRUCT *cd)
 {
+    if (cd && cd->dwData == IPC_PIN) return IPC_BASE + (pin_receive(cd) ? EXIT_OK : EXIT_FAIL);
     if (!cd || cd->dwData != IPC_REQ || cd->cbData < sizeof(WCHAR) || cd->cbData > 256 * 1024)
         return 0;
     int n = (int)(cd->cbData / sizeof(WCHAR));
@@ -1994,7 +2016,10 @@ enum {
     TM_EXIT,
     TM_REC_PAUSE,
     TM_REC_RESUME,
-    TM_REC_END
+    TM_REC_END,
+    TM_TRANSLATE,
+    TM_TRANSLATE_CLIP,
+    TM_TRANSLATE_CAPTURE
 };
 
 #define TIMER_TRAY_RECORD 8
@@ -2061,6 +2086,9 @@ static HMENU tray_build_menu(HWND *recorder_out, int *state_out)
         }
     }
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    menu_item(m, TM_TRANSLATE, T(TR_TRANSLATE), HK_TRANSLATE, true);
+    menu_item(m, TM_TRANSLATE_CLIP, T(TR_CLIPBOARD), HK_TRANSLATE_CLIP, true);
+    menu_item(m, TM_TRANSLATE_CAPTURE, T(TR_CAPTURE), HK_TRANSLATE_CAPTURE, true);
     menu_item(m, TM_SETTINGS, T(M_SETTINGS), 0, true);
     menu_item(m, TM_HELP, T(M_HELP), 0, true);
     AppendMenuW(m, MF_STRING | (D.hk_disabled ? MF_CHECKED : 0), TM_DISABLE_HK, T(M_DISABLE_HK));
@@ -2133,6 +2161,15 @@ static void tray_menu(POINT at)
             hotkey_apply(id, D.hk[id].mod, D.hk[id].vk);
         tray_refresh_tip();
         watch_apply();
+        break;
+    case TM_TRANSLATE:
+        translate_launch(false);
+        break;
+    case TM_TRANSLATE_CLIP:
+        translate_launch(true);
+        break;
+    case TM_TRANSLATE_CAPTURE:
+        ocr_capture_mode(3);
         break;
     case TM_SETTINGS:
         settings_open(NULL);
@@ -2270,6 +2307,10 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             }
         } else if (wp == HK_OCR || wp == HK_OCRCOPY) {
             ocr_capture(wp == HK_OCRCOPY);
+        } else if (wp == HK_TRANSLATE || wp == HK_TRANSLATE_CLIP) {
+            translate_launch(wp == HK_TRANSLATE_CLIP);
+        } else if (wp == HK_TRANSLATE_CAPTURE) {
+            ocr_capture_mode(3);
         }
         return 0;
     case WM_APP_OCR_THEN:
@@ -2292,6 +2333,9 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         edge_ruler_hide();
         ipc_close(ipc_find_dialog(SHORTCUTS_MARK)); /* its windows go with it */
         ipc_close(ipc_find_dialog(SETTINGS_MARK));
+        HWND translation = NULL;
+        while ((translation = FindWindowExW(NULL, translation, TRANSLATE_CLASS, NULL)) != NULL)
+            PostMessageW(translation, WM_CLOSE, 0, 0);
         tray_remove();
         for (int id = 1; id < HK_COUNT; id++)
             UnregisterHotKey(h, id);
@@ -2446,6 +2490,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
         return save_dialog_helper(argc, argv);
     if (argc > 1 && arg_eq(argv[1], L"--settings"))
         return settings_main(inst, argc > 2 ? argv[2] : NULL);
+    if (argc == 3 && arg_eq(argv[1], L"--translate-offline"))
+        return tr_offline_helper(argv[2]);
+    if (argc > 1 && arg_eq(argv[1], L"--translate"))
+        return translate_main(inst, argc == 3 && arg_eq(argv[2], L"--clipboard"));
     if (argc > 1 && arg_eq(argv[1], L"--shortcuts"))
         return shortcuts_main(inst);
     if (argc > 1 && arg_eq(argv[1], L"--update-check"))

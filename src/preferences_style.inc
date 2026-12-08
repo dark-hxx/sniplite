@@ -177,6 +177,7 @@ static void glyph_draw(HDC dc, int page)
         GLYPH_PATH({12, 5}, {19, 12});
         GLYPH_PATH({14, 7}, {17, 4}, {19, 3}, {21, 5}, {20, 7}, {17, 10});
         break;
+    case PG_TRANSLATE:
     case PG_OCR:
         GLYPH_PATH({3, 8}, {3, 4}, {7, 4});
         GLYPH_PATH({17, 4}, {21, 4}, {21, 8});

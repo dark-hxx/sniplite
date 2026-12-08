@@ -25,7 +25,7 @@
 ## Points forts
 
 - **Rapide** : appuyez sur F1 et la capture est là, plus vite qu'avec 99 % des outils de capture
-- **Léger** : environ 460 Ko, rien d'autre à installer ; le cœur de la capture et du dessin est écrit en assembleur
+- **Léger** : environ 500 Ko, rien d'autre à installer ; le cœur de la capture et du dessin est écrit en assembleur
 - **Épingles** : épinglez une capture au-dessus de toutes les fenêtres pour la garder sous les yeux pendant que vous travaillez
 - **Complet** : captures, épingles, flèches, texte, mosaïque, projecteur, loupe : tout y est
 - **Mesurer** : une règle d'écran mesure la distance, la taille et l'angle entre deux points ; Maj accroche à 0°/45°/90°, Alt mesure depuis le centre et Entrée copie le relevé ; la règle de bord garde des graduations en haut et à gauche de l'écran, avec un fin réticule qui suit la souris, un cadre de coordonnées et une loupe de pixels à l'arrêt
@@ -156,9 +156,20 @@ Cliquez sur « Désinstaller sniplite » dans le dossier sniplite du menu Démar
 
 Oui. Lancez `sniplite help` pour la découvrir.
 
+
+## Traduction en ligne
+
+Ouvrez Traduire depuis le menu de notification pour saisir ou coller du texte, ou depuis le panneau OCR d’une capture ou d’une image épinglée. L’original et la traduction apparaissent côte à côte ; copiez le résultat avec le bouton dédié. La traduction de texte ne nécessite pas le module OCR.
+
+Préférences → Traduire gère Google gratuit intégré et les services personnalisés Chat Completions / HTTP JSON. Renseignez l’URL, le modèle et l’authentification, puis enregistrez, testez et choisissez le service par défaut. Le texte n’est envoyé qu’à votre demande, sans bascule automatique vers un autre service. Les clés de `translate.ini` sont chiffrées pour l’utilisateur Windows actuel et doivent être ressaisies sur un autre ordinateur. La traduction de capture et « Traduire l’image » dans OCR proposent un aperçu original/traduit avec copie, enregistrement et épinglage. Le fond est échantillonné et le texte ajusté aux cadres ; si le texte dépasse, seul le résultat texte est conservé. Choisissez Hors ligne (Bergamot), indiquez les langues source/cible et installez les packs nécessaires. Les modèles sont téléchargés à la demande, hors du programme d’installation de base ; aucune requête hors ligne ne bascule en ligne.
+
+Après avoir sélectionné une zone, cliquez sur « 文/A » entre Copier le texte et Épingler pour la traduire. Si OCR est absent, les paramètres d’installation du module s’ouvrent.
+
+Traduisez le presse-papiers ou une zone depuis la barre système, avec trois raccourcis facultatifs (non attribués par défaut). CLI : `sniplite translate --text "Hello" --to fr --json`. Options : `--clipboard`, `--stdin` UTF-8, `--image` (OCR requis), `--list` ; Ctrl+C annule. `--window` / `--capture` lancent uniquement l’interface.
+
 ## Préférences
 
-Les préférences proposent neuf pages dans une barre latérale : Général, Capture, Épingles, Enregistrement, Pipette, OCR, Raccourcis, Mise à jour et À propos. La fenêtre suit le thème clair, sombre ou système. La page Enregistrement règle MP4/GIF, la fréquence d’images, le son, le compte à rebours, le curseur et les clics. Le menu de notification affiche les épingles uniquement lorsqu’il y en a, et permet de suspendre, reprendre ou arrêter un enregistrement. La règle, les graduations et le réticule sont regroupés dans le sous-menu de la règle. Mise à jour et À propos se trouvent dans les préférences. `sniplite settings record` ouvre directement la page Enregistrement ; `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `update` et `about` sont aussi acceptés.
+Les préférences proposent dix pages dans une barre latérale : Général, Capture, Épingles, Enregistrement, Pipette, OCR, Traduire, Raccourcis, Mise à jour et À propos. La fenêtre suit le thème clair, sombre ou système. La page Enregistrement règle MP4/GIF, la fréquence d’images, le son, le compte à rebours, le curseur et les clics. Le menu de notification affiche les épingles uniquement lorsqu’il y en a, et permet de suspendre, reprendre ou arrêter un enregistrement. La règle, les graduations et le réticule sont regroupés dans le sous-menu de la règle. Mise à jour et À propos se trouvent dans les préférences. `sniplite settings record` ouvre directement la page Enregistrement ; `capture`, `pin`, `picker`, `hotkeys`, `ocr`, `translate`, `update` et `about` sont aussi acceptés.
 
 ## Le compiler soi-même
 

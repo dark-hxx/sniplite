@@ -3,6 +3,7 @@
 #include "common.h"
 #include "lang.h"
 #include "update.h"
+#include "translate.h"
 
 static void print(const WCHAR *s, bool err)
 {
@@ -30,6 +31,19 @@ static bool has_opt(int argc, WCHAR **argv, const WCHAR *name)
         if (arg_eq(argv[i], name))
             return true;
     return false;
+}
+
+/* GUI translation only acknowledges opening the window/selection; data commands wait here. */
+static bool translation_gui(int argc, WCHAR **argv)
+{
+    bool window = false, capture = false, json = false;
+    for (int i = 1; i < argc; i++) {
+        if (arg_eq(argv[i], L"--window") && !window && !capture) window = true;
+        else if (arg_eq(argv[i], L"--capture") && !window && !capture) capture = true;
+        else if (arg_eq(argv[i], L"--json") && !json) json = true;
+        else return false;
+    }
+    return true;
 }
 
 /* once: `capture --once`, the background process quits when that capture and what it began are done */
@@ -160,6 +174,8 @@ int wmain(int argc, WCHAR **argv)
     if (arg_eq(c, L"help") || arg_eq(c, L"-h") || arg_eq(c, L"--help") || arg_eq(c, L"/?")) {
         print(L"sniplite " SNIPLITE_VERSION, false);
         print(T(HELP), false);
+        print(T(TR_USAGE), false);
+        print(L"\n", false);
         return EXIT_OK;
     }
     if (arg_eq(c, L"version") || arg_eq(c, L"--version")) {
@@ -167,8 +183,25 @@ int wmain(int argc, WCHAR **argv)
         return EXIT_OK;
     }
     bool json = has_opt(ac, av, L"--json");
+    if (arg_eq(c, L"translate")) {
+        json = false;
+        for (int i = 1; i < ac; i++) {
+            if (arg_eq(av[i], L"--json")) json = true;
+            else if (arg_eq(av[i], L"--text") || arg_eq(av[i], L"--image") || arg_eq(av[i], L"--from") ||
+                     arg_eq(av[i], L"--to") || arg_eq(av[i], L"--service")) i++;
+        }
+    }
     if (arg_eq(c, L"update"))
         return cmd_update(ac, av, json);
+    if (arg_eq(c, L"translate") && !translation_gui(ac, av)) {
+        if (ac == 2 && (arg_eq(av[1], L"--help") || arg_eq(av[1], L"-h"))) {
+            print(T(TR_USAGE), false); print(L"\n", false); return EXIT_OK;
+        }
+        Str out = {0};
+        int code = translate_cli(ac, av, json, &out);
+        if (out.p) print(out.p, code != EXIT_OK && !json);
+        str_free(&out); return code;
+    }
     bool is_start = arg_eq(c, L"start") || c[0] == L'-';
     HWND d = ipc_find();
     if (!d) {

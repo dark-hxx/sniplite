@@ -122,6 +122,10 @@ ICONS = [
      '<path data-width="2" d="M12 6.5v11" />'
      '<path data-width="2" d="M15.5 17.5v-11H21" />'
      '<path data-width="2" d="M15.5 12h4.2" />'),
+    ("IC_TRANSLATE", "languages",
+     '<path d="m5 8 6 6" /><path d="m4 14 6-6 2-3" />'
+     '<path d="M2 5h12" /><path d="M7 2h1" />'
+     '<path d="m22 22-5-10-5 10" /><path d="M14 18h6" />'),
     ("IC_EYEDROPPER", "pipette",
      '<path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12" />'
      '<path d="m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z" />'

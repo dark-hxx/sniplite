@@ -50,6 +50,7 @@ extern uint8_t ocr_panel_on; /* the text panel shows, or a text capture waits fo
 extern uint8_t ocr_there;    /* the module is installed: the text buttons and menu entries show */
 void ocr_refresh(void);      /* look again whether it is (at start, after the preferences) */
 void ocr_capture(bool copy); /* a capture for its text, from a hotkey or the command line */
+bool ocr_capture_mode(int mode); /* 1 panel, 2 clipboard, 3 translate */
 void ocr_then(int mode);     /* WM_APP_OCR_THEN: its selection is made */
 void ocr_warm(void);   /* about to be asked: have the helper and the module ready */
 void ocr_panel(void);  /* the panel with the selection's text, beside it; again hides it */

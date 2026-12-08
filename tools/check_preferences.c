@@ -7,6 +7,16 @@
 HWND preferences_test_daemon(void) { return NULL; }
 HWND preferences_test_dialog(const WCHAR *mark) { return NULL; }
 HRESULT com_create(const CLSID *cls, const IID *iid, void **out) { *out = NULL; return E_NOTIMPL; }
+/* Translation settings can create a test window, but this check never writes the clipboard. */
+bool clip_put_text(HWND owner, const WCHAR *text) { return false; }
+
+bool clip_put_image(HWND owner, const uint32_t *px, int stride, int w, int h) { return false; }
+bool image_save(const WCHAR *path, const uint32_t *px, int stride, int w, int h) { return false; }
+bool save_dialog(WCHAR *path, int cap, int x, int y) { return false; }
+bool pin_init(HINSTANCE inst, HWND daemon) { return true; }
+bool pin_add(Img *image, int x, int y, bool cursor) { img_destroy(image); return false; }
+bool pin_send(const Img *image) { return false; }
+int pin_count(void) { return 0; }
 
 static int checks, failures;
 static void check(bool ok, const char *message)

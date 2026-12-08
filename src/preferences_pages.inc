@@ -5,7 +5,8 @@ _Static_assert(P_GLOBAL_LABEL + HK_COUNT < P_SAVE_LABEL, "global shortcut label 
 static const int global_labels[HK_COUNT] = {
     [HK_CAPTURE] = S_H_CAPTURE, [HK_COPY] = S_H_COPY,    [HK_QUICK] = S_H_QUICK,   [HK_PIN] = S_H_PIN,
     [HK_TOGGLE] = S_H_TOGGLE,   [HK_PICK] = S_H_PICK,    [HK_RECORD] = S_H_RECORD, [HK_OCR] = S_H_OCR,
-    [HK_OCRCOPY] = S_H_OCRCOPY};
+    [HK_OCRCOPY] = S_H_OCRCOPY, [HK_TRANSLATE] = S_TR_TRANSLATE,
+    [HK_TRANSLATE_CLIP] = S_TR_CLIPBOARD, [HK_TRANSLATE_CAPTURE] = S_TR_CAPTURE};
 typedef struct {
     HWND page;
     int x, y, w, gap, serial;
@@ -301,6 +302,10 @@ static int compose_page(int which, int width, bool create)
         full(f, PREF_APPS_EDIT, ROW_EDIT, NULL, 30);
         full(f, PREF_APPS_APPLY, ROW_ACTION, T(P_APPLY), 30);
         break;
+    case PG_TRANSLATE:
+        full(f, P_LABEL, ROW_TEXT, T(TR_SETTINGS_HINT), 100);
+        full(f, PREF_TRANSLATE, ROW_ACTION, T(TR_SERVICES_LABEL), 34);
+        break;
     case PG_OCR:
         full_help(f, IDC_O_STATE, ROW_TEXT, S.ocr_state, 28, S_O_HINT);
         if (S.portable) {
@@ -329,7 +334,7 @@ static int compose_page(int which, int width, bool create)
         full(f, IDC_PROJECT, ROW_ACTION, T(P_GITHUB), 32);
         break;
     }
-    if (which != PG_ABOUT && which != PG_OCR && !(which == PG_UPDATE && S.portable)) {
+    if (which != PG_ABOUT && which != PG_OCR && which != PG_TRANSLATE && !(which == PG_UPDATE && S.portable)) {
         f->y += dip(p, 18);
         full(f, IDC_DEFAULTS, ROW_ACTION, T(DEFAULTS), 30);
     }
