@@ -220,7 +220,7 @@ int name_format(int name, const SYSTEMTIME *t, const WCHAR *app, WCHAR *out)
 /* The file's text and a 0 after it (mem_alloc gives zeros); NULL or empty when it cannot be read. */
 static char *ini_text(const WCHAR *path)
 {
-    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
     if (f == INVALID_HANDLE_VALUE)
         return NULL;
     DWORD size = GetFileSize(f, NULL), n = 0;
@@ -448,11 +448,27 @@ bool config_save(const Config *c)
     bool ok = false;
     if (b) {
         WideCharToMultiByte(CP_UTF8, 0, s.p, s.n, b, n, NULL, NULL);
-        HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        /* Publish one complete INI; keep the existing file's permissions on replacement. */
+        WCHAR temp[MAX_PATH];
+        lstrcpyW(temp, path);
+        WCHAR *name = wcsrchr(temp, L'\\') + 1; /* 8.3, the same length as sniplite.ini */
+        HANDLE f;
+        static LONG serial;
+        do {
+            wsprintfW(name, L"%08lX.tmp", GetCurrentProcessId() ^ (DWORD)InterlockedIncrement(&serial));
+            f = CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        } while (f == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS);
         DWORD w = 0;
         if (f != INVALID_HANDLE_VALUE) {
             ok = WriteFile(f, b, (DWORD)n, &w, NULL) && w == (DWORD)n;
             CloseHandle(f);
+            if (ok) {
+                ok = ReplaceFileW(path, temp, NULL, 0, NULL, NULL) != 0;
+                if (!ok && GetLastError() == ERROR_FILE_NOT_FOUND)
+                    ok = MoveFileExW(temp, path, 0) != 0;
+            }
+            if (!ok)
+                DeleteFileW(temp);
         }
         mem_free(b);
     }
