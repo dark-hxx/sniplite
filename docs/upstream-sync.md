@@ -72,3 +72,48 @@ These checks do not replace interactive verification of recording controls,
 actual microphone/system audio content or taskbar behavior on affected machines.
 The fallback checks record short desktop clips into ignored
 `build/rec-fallback-check/`; they do not change settings or clipboard contents.
+
+## Batch 2: element-at-point detection
+
+- Local baseline: `3887949` (includes the fork release/documentation changes).
+- Upstream source: `980c0333ccee594d87a4697fe24780babaebf7ee`.
+- Integration branch: `sync/upstream-fixes-20261208`.
+
+Port the point-first UI Automation query to the existing rectangle-only detector
+in `src/snap.c`. A deep root tree no longer needs to be traversed before finding
+the hovered control. Its control-view parents provide larger selection areas,
+with at most eight elements visited. The original root traversal still supplies
+neighbouring controls and serves as fallback if the point query is unsupported.
+
+Both queries share the existing background session, time/node budgets, cached
+properties, clipping, deduplication and cancellation. Do not start a root query
+after the point query exhausts the budget or the session is cancelled. Release
+all returned elements and the walker, including interrupted ancestor walks.
+
+The production change is limited to `src/snap.c`. Keep the existing control-type
+filter, including support for small buttons; do not import upstream's additional
+minimum-size filter, element names/IDs or colour-partition detection. Keep the
+default `elements` mode, manual selection, wheel choice and outside-selection
+expansion, including its undo/redo and double-click suppression.
+
+Validation:
+
+- `./tools/check_snap_point.ps1`: 44 checks passed against the real search and
+  selection functions with deterministic UIA providers. Covers point-first order,
+  root fallback, missing walker, failed parent/property reads, depth bounds,
+  budget expiry, cancellation, COM reference cleanup, duplicate/clipped bounds,
+  wheel-choice preservation, negative monitor origins, mixed-DPI coordinates,
+  cross-monitor fallback and selection stability during a drag.
+- A real Windows UIA query against a temporary native window/button fixture
+  returned the exact button rectangle plus its parent selection area. No user
+  application input or clipboard contents were changed.
+- Full application, console client and installer built into
+  `build/snap-point-check/` without replacing the running binaries.
+- Existing overlay style checks plus additional integration checks: 1,413 passed.
+  The added checks cover the default detection mode and outside-selection
+  expansion, one-step undo/redo and double-click suppression at 100%, 125% and
+  200% scaling.
+
+The deterministic provider checks and native fixture do not establish detection
+quality in every browser or third-party UIA provider. Those applications still
+need interactive coverage as part of release acceptance.

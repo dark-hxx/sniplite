@@ -198,6 +198,42 @@ static bool component_type(CONTROLTYPEID type)
     return type != UIA_TextControlTypeId && type != UIA_ToolTipControlTypeId && type != UIA_SeparatorControlTypeId;
 }
 
+/* Start at the point so a deep tree cannot spend the search budget before reaching
+ * the hovered control. Its control-view ancestors supply the wheel's larger areas.
+ * Keep the same cached properties, clipping and cancellation as the root walk. */
+static void search_point(Search *q)
+{
+    if (!search_more(q))
+        return;
+    const Provider *p = q->provider;
+    IUIAutomationElement *cur = NULL;
+    if (FAILED(IUIAutomation2_ElementFromPointBuildCache(p->automation, q->request->point, p->cache, &cur)) || !cur)
+        return;
+    IUIAutomationTreeWalker *walker = NULL;
+    if (search_more(q))
+        IUIAutomation2_get_ControlViewWalker(p->automation, &walker);
+    for (int depth = 0; cur && depth < 8 && search_more(q); depth++) {
+        q->visited++;
+        RECT bounds = {0};
+        BOOL offscreen = FALSE, control = FALSE;
+        CONTROLTYPEID type = 0;
+        if (SUCCEEDED(IUIAutomationElement_get_CachedBoundingRectangle(cur, &bounds)) &&
+            SUCCEEDED(IUIAutomationElement_get_CachedIsOffscreen(cur, &offscreen)) && !offscreen &&
+            SUCCEEDED(IUIAutomationElement_get_CachedIsControlElement(cur, &control)) && control &&
+            SUCCEEDED(IUIAutomationElement_get_CachedControlType(cur, &type)) && component_type(type))
+            search_cache(q, bounds);
+        IUIAutomationElement *parent = NULL;
+        bool up = walker && depth + 1 < 8 && search_more(q) &&
+                  SUCCEEDED(IUIAutomationTreeWalker_GetParentElementBuildCache(walker, cur, p->cache, &parent));
+        IUIAutomationElement_Release(cur);
+        cur = up ? parent : NULL;
+    }
+    if (cur)
+        IUIAutomationElement_Release(cur);
+    if (walker)
+        IUIAutomationTreeWalker_Release(walker);
+}
+
 /* The raw tree below parent, one call per level, which brings everything read here.
  * Kept: the controls that show, the neighbours of the ones under the point too. Only
  * what is under the point is entered, and what has no rectangle: that is structure,
@@ -234,6 +270,18 @@ static void search_children(Search *q, IUIAutomationElement *parent, int depth)
         IUIAutomationElement_Release(e);
     }
     IUIAutomationElementArray_Release(children);
+}
+
+static void search_elements(Search *q)
+{
+    search_point(q);
+    IUIAutomationElement *root = NULL;
+    /* A slow or cancelled point query must not start another provider call. */
+    if (search_more(q) &&
+        SUCCEEDED(IUIAutomation2_ElementFromHandle(q->provider->automation, q->request->target, &root)) && root) {
+        search_children(q, root, 0);
+        IUIAutomationElement_Release(root);
+    }
 }
 
 /* UI Automation for this thread, in an apartment of its own kind (multithreaded: it
@@ -337,11 +385,8 @@ static DWORD WINAPI snap_worker(void *arg)
         while (next_request(s, start, &r)) {
             start = GetTickCount();
             Search q = {s, &r, &p, start, 0, 0};
-            IUIAutomationElement *root = NULL;
-            if (valid_target(&r) && SUCCEEDED(IUIAutomation2_ElementFromHandle(p.automation, r.target, &root)) && root) {
-                search_children(&q, root, 0);
-                IUIAutomationElement_Release(root);
-            }
+            if (valid_target(&r))
+                search_elements(&q);
             publish(s, &r, q.n);
         }
     provider_close(&p);
