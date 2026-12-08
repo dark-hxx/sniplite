@@ -110,6 +110,7 @@ git diff --check
 - 发布版本同步更新 `src/common.h` 的 `SNIPLITE_VERSION` 和 `res/sniplite.rc`、`res/setup.rc` 的数字及字符串版本；tag 使用 `vMAJOR.MINOR.PATCH`。安装包固定名称被更新器依赖，不随意修改。
 - `.github/workflows/release.yml` 在版本 tag 推送时校验、构建、打包并发布。普通开发不要自动升级版本、创建/推送 tag 或触发发布；仅在用户要求发布时执行。
 - 上游补丁按 `docs/upstream-sync.md` 选择性集成：先确认问题在本分支存在，独立补丁使用 `git cherry-pick -x`，适配移植记录完整来源提交。保留本地录屏、图标、编辑和标尺等功能，不整文件覆盖或整分支合并来代替适配。
+- 配置 `upstream` remote（禁用自动拉取 tag `--no-tags`、push 设为 `no_push`）并维护只读同步分支 `upstream-main`（严格跟踪 `upstream/main`，不在其上直接提交本地改动）。`main` 为本分支主干与发布源，`feat/*` / `fix/*` 与 `sync/upstream-*` 基于 `main`；仅向上游提交通用 PR 时从 `upstream-main` 切出 `pr/*` 分支并从 `main` 挑拣或迁移对应修改，不直接从 `main` 向上游发 PR。
 
 <!-- CODEGRAPH_START -->
 ## CodeGraph

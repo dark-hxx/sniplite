@@ -14,6 +14,46 @@ For each candidate:
 4. Build and test the affected behavior and the local features that share it.
 5. Promote the tested integration branch to `main` after reviewing its diff.
 
+## Branch and remote setup
+
+Configure `upstream` as a read-only remote with tag auto-fetch disabled so upstream
+release tags do not collide with fork tags:
+
+```powershell
+git remote add upstream https://github.com/MrTangLuyao/sniplite.git
+git config remote.upstream.tagOpt --no-tags
+git remote set-url --push upstream no_push
+git fetch upstream
+git branch --track upstream-main upstream/main
+```
+
+### Branch roles
+
+- `main`: Fork mainline and sole release branch.
+- `upstream-main`: Read-only local mirror tracking `upstream/main`. Never commit
+  fork-specific changes directly to this branch.
+- `feat/*` / `fix/*`: Fork feature and bugfix branches cut from `main`.
+- `sync/upstream-YYYYMMDD`: Selective upstream integration branches cut from `main`
+  and merged back after diff review and validation.
+- `pr/*`: Clean branches for contributing general fixes back to
+  `MrTangLuyao/sniplite`. Always cut from `upstream-main`, never from fork `main`.
+
+### Daily workflows
+
+- **Update the `upstream-main` mirror**:
+  - Without leaving `main`:
+    `git fetch upstream && git branch -f upstream-main upstream/main`
+  - Or fast-forward on the mirror branch:
+    `git switch upstream-main && git pull --ff-only`
+  - If publishing the mirror to `origin`, run `git push origin upstream-main`
+    without `-u` so local `upstream-main` continues tracking `upstream/main`.
+- **Inspect new upstream commits since the last watermark**:
+  `git log --oneline --no-merges <last-reviewed-sha>..upstream-main`
+- **Prepare an upstream PR from fork fixes**:
+  Cut `git switch -c pr/<topic> upstream-main`, then cherry-pick or port only the
+  intended general fix from `main` before opening a PR against
+  `MrTangLuyao/sniplite`.
+
 ## Batch: 2026-12-08
 
 - Local baseline: `e45f254`.
