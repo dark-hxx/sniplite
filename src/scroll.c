@@ -551,6 +551,20 @@ static HWND make(DWORD ex, int x, int y, int w, int h)
     return wnd;
 }
 
+static void show_windows(bool show)
+{
+    HWND windows[] = {L.frame, L.view, L.bar}; /* raise the buttons last */
+    for (int i = 0; i < COUNTOF(windows); i++) {
+        HWND wnd = windows[i];
+        if (!wnd)
+            continue;
+        if (show)
+            SetWindowPos(wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        else
+            ShowWindow(wnd, SW_HIDE);
+    }
+}
+
 /* The keyboard belongs to the page being scrolled, so Esc and Enter come as hotkeys. */
 static void hotkeys(bool on)
 {
@@ -658,9 +672,7 @@ static void long_done(int button)
     if (button == BT_SAVE) {
         WCHAR path[MAX_PATH * 2];
         unsigned mine = begun;
-        for (HWND *w = &L.frame; w <= &L.view; w++)
-            if (*w)
-                ShowWindow(*w, SW_HIDE);
+        show_windows(false);
         hotkeys(false); /* Enter and Esc are the dialog's now */
         done = save_dialog(path, COUNTOF(path), (L.rc.left + L.rc.right) / 2, (L.rc.top + L.rc.bottom) / 2);
         if (!L.on || mine != begun)
@@ -684,9 +696,7 @@ static void long_done(int button)
         L.rows = rows; /* the picture stays: on with the scrolling */
         L.trows = MINI(L.trows, rows * L.tw / L.w);
         if (button == BT_SAVE) {
-            for (HWND *w = &L.frame; w <= &L.view; w++)
-                if (*w)
-                    ShowWindow(*w, SW_SHOWNOACTIVATE);
+            show_windows(true);
             hotkeys(true);
         } else {
             MessageBeep(MB_ICONWARNING);
@@ -706,6 +716,16 @@ static void long_done(int button)
     long_end();
     also_save(canvas, w, h, x, y);
     VirtualFree(canvas, 0, MEM_RELEASE);
+}
+
+/* Keep the buttons clear of the taskbar on the selection's monitor, even for a spanning selection. */
+static POINT bar_position(RECT rc, RECT work, int bw, int bh, int gap)
+{
+    int x = CLAMPI(rc.right - bw, work.left, MAXI(work.left, work.right - bw));
+    int y = rc.bottom + gap;
+    if (y + bh > work.bottom)
+        y = rc.top - gap - bh >= work.top ? rc.top - gap - bh : rc.bottom - bh - px(6);
+    return (POINT){x, CLAMPI(y, work.top, MAXI(work.top, work.bottom - bh))};
 }
 
 /* Called by the capture, which closes right after: the selection becomes the region. */
@@ -755,10 +775,8 @@ void long_begin(void)
     }
     /* the bar: below the region, else above it, else inside its bottom edge */
     int bw = px(240) + (BT_COUNT - bar_first()) * px(30) + px(8), bh = px(34);
-    int bx = CLAMPI(rc.right - bw, mon->left, MAXI(mon->left, mon->right - bw)), by = rc.bottom + gap;
-    if (by + bh > mon->bottom)
-        by = rc.top - gap - bh >= mon->top ? rc.top - gap - bh : rc.bottom - bh - px(6);
-    L.bar = make(0, bx, by, bw, bh);
+    POINT bar = bar_position(rc, mi.rcWork, bw, bh, gap);
+    L.bar = make(0, bar.x, bar.y, bw, bh);
     if (!L.bar || !img_create(&L.barimg, bw, bh)) {
         long_end();
         return;
@@ -766,10 +784,7 @@ void long_begin(void)
     int round = 2; /* DWMWCP_ROUND, Windows 11; ignored before */
     DwmSetWindowAttribute(L.bar, 33, &round, sizeof round);
     hotkeys(true);
-    HWND wnd[3] = {L.frame, L.view, L.bar};
-    for (int i = 0; i < 3; i++)
-        if (wnd[i])
-            ShowWindow(wnd[i], SW_SHOWNOACTIVATE);
+    show_windows(true);
     SetTimer(L.bar, TIMER_GRAB, 150, NULL); /* the first frame: once the capture window is off the screen */
     capture_note(END_LONG, NULL, true);
 }
