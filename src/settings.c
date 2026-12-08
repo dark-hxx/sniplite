@@ -83,6 +83,7 @@ static struct {
 static HWND pref_tip, tip_anchor;
 static void show_tip(HWND anchor, const WCHAR *msg, bool timed);
 static void hide_tip(void);
+static int pref_alert(const WCHAR *text, bool ask);
 #include "preferences_style.inc"
 static void layout_pages(void);
 static void select_page(int i);
@@ -179,10 +180,28 @@ static bool autostart_set(bool on)
     return ok;
 }
 
+/* On when the Startup folder's shortcut opens this very program: a portable copy that was moved, or
+ * another copy's shortcut, shows off, and turning it on points the shortcut here. */
 static bool autostart_on(void)
 {
-    WCHAR link[MAX_PATH + 20];
-    return startup_link(link) && GetFileAttributesW(link) != INVALID_FILE_ATTRIBUTES;
+    WCHAR link[MAX_PATH + 20], exe[MAX_PATH], target[MAX_PATH];
+    if (!startup_link(link) || GetFileAttributesW(link) == INVALID_FILE_ATTRIBUTES)
+        return false;
+    if (!GetModuleFileNameW(NULL, exe, MAX_PATH))
+        return true;
+    IShellLinkW *sh = NULL;
+    IPersistFile *pf = NULL;
+    bool same = true; /* a shortcut that cannot be read is taken as it was made */
+    if (SUCCEEDED(com_create(&CLSID_ShellLink, &IID_IShellLinkW, (void **)&sh))) {
+        if (SUCCEEDED(IShellLinkW_QueryInterface(sh, &IID_IPersistFile, (void **)&pf))) {
+            if (SUCCEEDED(IPersistFile_Load(pf, link, STGM_READ)) &&
+                IShellLinkW_GetPath(sh, target, MAX_PATH, NULL, SLGP_RAWPATH) == S_OK)
+                same = !lstrcmpiW(target, exe);
+            IPersistFile_Release(pf);
+        }
+        IShellLinkW_Release(sh);
+    }
+    return same;
 }
 
 /* ---- hotkey field ------------------------------------------------------------------
@@ -389,13 +408,19 @@ static LRESULT CALLBACK hk_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
 
 static void show_save_dir(void)
 {
-    WCHAR dir[MAX_PATH];
+    WCHAR dir[MAX_PATH], rec[MAX_PATH];
     lstrcpynW(dir, S.cfg.save_dir, MAX_PATH);
-    if (!dir[0] && (!S.folder || FAILED(S.folder(NULL, CSIDL_DESKTOPDIRECTORY, NULL, 0, dir))))
-        dir[0] = 0;
-    lstrcpynW(S.shared_path, dir, COUNTOF(S.shared_path));
+    lstrcpynW(rec, S.cfg.save_dir, MAX_PATH);
+    if (!dir[0]) { /* the default folders: shown, made when something is saved */
+        if (!config_default_dir(false, false, dir) || !config_default_dir(true, false, rec))
+            if (!S.folder || FAILED(S.folder(NULL, CSIDL_DESKTOPDIRECTORY, NULL, 0, dir)))
+                dir[0] = 0;
+        if (!rec[0])
+            lstrcpyW(rec, dir);
+    }
+    lstrcpynW(S.shared_path, rec, COUNTOF(S.shared_path));
     SetDlgItemTextW(S.page[PG_CAPTURE], IDC_SAVE_DIR, dir);
-    SetDlgItemTextW(S.page[PG_RECORD], IDC_SAVE_LABEL, dir);
+    SetDlgItemTextW(S.page[PG_RECORD], IDC_SAVE_LABEL, rec);
 }
 
 /* the recording location: its own folder, or a note that it follows the one above */
@@ -971,8 +996,7 @@ static void upd_install(void)
 {
     if (S.busy || !S.tag[0])
         return;
-    if (daemon_pins() > 0 &&
-        MessageBoxW(S.dlg, T(U_CONFIRM), T(SETTINGS_TITLE), MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+    if (daemon_pins() > 0 && pref_alert(T(U_CONFIRM), true) != IDOK)
         return;
     upd_buttons(false, false);
     upd_status(T(U_DOWNLOADING));
@@ -1252,8 +1276,7 @@ static void page_command(HWND page, int id, int code, HWND ctl)
     case IDC_AUTOSTART: {
         bool on = IsDlgButtonChecked(page, IDC_AUTOSTART) == BST_CHECKED;
         if (!autostart_set(on)) {
-            MessageBoxW(S.dlg, on ? T(AUTOSTART_ADD_FAILED) : T(AUTOSTART_DEL_FAILED), T(SETTINGS_TITLE),
-                        MB_OK | MB_ICONWARNING);
+            pref_alert(on ? T(AUTOSTART_ADD_FAILED) : T(AUTOSTART_DEL_FAILED), false);
             CheckDlgButton(page, IDC_AUTOSTART, autostart_on() ? BST_CHECKED : BST_UNCHECKED);
         }
         break;
@@ -1269,14 +1292,10 @@ static void page_command(HWND page, int id, int code, HWND ctl)
     case IDC_OPEN_CAPTURE:
         S.cfg.open_capture = IsDlgButtonChecked(page, IDC_OPEN_CAPTURE) == BST_CHECKED;
         apply();
-        if (S.cfg.open_capture) /* the ways to the tray and to this window that are left */
-            MessageBoxW(S.dlg, T(G_OPEN_CAPTURE_NOTE), T(SETTINGS_TITLE), MB_OK | MB_ICONINFORMATION);
         break;
     case IDC_TRAY:
         S.cfg.tray = IsDlgButtonChecked(page, IDC_TRAY) == BST_CHECKED;
         apply();
-        if (!S.cfg.tray) /* the icon was the way to this window: say which ways are left */
-            MessageBoxW(S.dlg, T(G_TRAY_HIDDEN), T(SETTINGS_TITLE), MB_OK | MB_ICONINFORMATION);
         break;
     case IDC_DXGI:
     case IDC_GDI:
@@ -1489,18 +1508,48 @@ static INT_PTR CALLBACK page_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     return FALSE;
 }
 
-/* A single native tooltip serves all pages. Creating a top-level tooltip for
- * each tab synchronously stalls the UI thread during the first click. */
+/* A single tip serves all pages: a small rounded card under its anchor, in the
+ * preferences' colors. It never takes activation or the mouse. */
+#define PREF_TIP_CLASS L"sniplite.preferences.tip"
+static WCHAR tip_text[1024];
+static LRESULT CALLBACK tip_proc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_NCHITTEST)
+        return HTTRANSPARENT;
+    if (m == WM_MOUSEACTIVATE)
+        return MA_NOACTIVATE;
+    if (m == WM_ERASEBKGND)
+        return 1;
+    if (m == WM_PAINT || m == WM_PRINTCLIENT) {
+        PAINTSTRUCT ps;
+        HDC dc = m == WM_PAINT ? BeginPaint(h, &ps) : (HDC)w;
+        RECT r;
+        GetClientRect(h, &r);
+        SetDCBrushColor(dc, style.dark ? style.field : style.card);
+        FillRect(dc, &r, GetStockObject(DC_BRUSH));
+        HGDIOBJ old = SelectObject(dc, style.body);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, style.ink);
+        InflateRect(&r, -dip(h, 12), -dip(h, 8));
+        DrawTextW(dc, tip_text, -1, &r, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+        SelectObject(dc, old);
+        if (m == WM_PAINT)
+            EndPaint(h, &ps);
+        return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
 static bool ensure_tip(void)
 {
     if (!pref_tip) {
-        pref_tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
-                                   CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, S.dlg, NULL, S.inst, NULL);
+        WNDCLASSW wc = {CS_DROPSHADOW, tip_proc, 0, 0, S.inst, NULL, LoadCursorW(NULL, IDC_ARROW), NULL, NULL,
+                        PREF_TIP_CLASS};
+        RegisterClassW(&wc); /* again after a language change reopened the window: already there */
+        pref_tip = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, PREF_TIP_CLASS, NULL,
+                                   WS_POPUP, 0, 0, 0, 0, S.dlg, NULL, S.inst, NULL);
         if (pref_tip) {
-            TTTOOLINFOW tool = {sizeof tool, TTF_TRACK, S.dlg, 1};
-            tool.lpszText = L"";
-            SendMessageW(pref_tip, TTM_ADDTOOLW, 0, (LPARAM)&tool);
-            SendMessageW(pref_tip, TTM_SETMAXTIPWIDTH, 0, dip(S.dlg, 360));
+            DWORD round = 3; /* DWMWA_WINDOW_CORNER_PREFERENCE: DWMWCP_ROUNDSMALL */
+            DwmSetWindowAttribute(pref_tip, 33, &round, sizeof round);
         }
     }
     return pref_tip != NULL;
@@ -1510,8 +1559,7 @@ static void hide_tip(void)
 {
     if (!tip_anchor)
         return;
-    TTTOOLINFOW tool = {sizeof tool, TTF_TRACK, S.dlg, 1};
-    SendMessageW(pref_tip, TTM_TRACKACTIVATE, FALSE, (LPARAM)&tool);
+    ShowWindow(pref_tip, SW_HIDE);
     KillTimer(S.dlg, PREF_TIP_TIMER);
     tip_anchor = NULL;
 }
@@ -1521,37 +1569,268 @@ static void show_tip(HWND anchor, const WCHAR *msg, bool timed)
     if (!anchor || !IsWindowVisible(anchor) || !GetWindowRect(anchor, &r) || !ensure_tip())
         return;
     hide_tip();
-    TTTOOLINFOW tool = {sizeof tool, TTF_TRACK, S.dlg, 1};
-    tool.lpszText = (WCHAR *)msg;
-    SendMessageW(pref_tip, TTM_UPDATETIPTEXTW, 0, (LPARAM)&tool);
-    int x = r.left;
+    lstrcpynW(tip_text, msg, COUNTOF(tip_text));
+    int pad_x = dip(anchor, 12), pad_y = dip(anchor, 8);
     RECT window, text = {0, 0, dip(anchor, 360), 0};
     HDC dc = GetDC(pref_tip);
     if (dc) {
-        HFONT font = (HFONT)SendMessageW(pref_tip, WM_GETFONT, 0, 0);
-        HGDIOBJ old = SelectObject(dc, font ? (HGDIOBJ)font : GetStockObject(DEFAULT_GUI_FONT));
-        DrawTextW(dc, msg, -1, &text, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+        HGDIOBJ old = SelectObject(dc, style.body);
+        DrawTextW(dc, tip_text, -1, &text, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
         SelectObject(dc, old);
         ReleaseDC(pref_tip, dc);
     }
+    int w = text.right + 2 * pad_x, ht = text.bottom + 2 * pad_y;
+    int x = r.left, y = r.bottom + dip(anchor, 4);
     if (GetWindowRect(S.dlg, &window)) {
         int gap = dip(anchor, 12);
-        x = MAXI(window.left + gap, MINI(x, window.right - text.right - 2 * gap));
+        x = MAXI(window.left + gap, MINI(x, window.right - w - gap));
     }
-    SendMessageW(pref_tip, TTM_TRACKPOSITION, 0, MAKELPARAM(x, r.bottom + dip(anchor, 3)));
-    SendMessageW(pref_tip, TTM_TRACKACTIVATE, TRUE, (LPARAM)&tool);
+    MONITORINFO mi = {sizeof mi};
+    if (GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi)) {
+        if (y + ht > mi.rcWork.bottom) /* no room below the anchor: above it */
+            y = r.top - dip(anchor, 4) - ht;
+        x = MAXI(mi.rcWork.left, MINI(x, mi.rcWork.right - w));
+    }
+    BOOL dark = style.dark;
+    DwmSetWindowAttribute(pref_tip, 20, &dark, sizeof dark);
+    SetWindowPos(pref_tip, HWND_TOP, x, y, w, ht, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    InvalidateRect(pref_tip, NULL, FALSE);
     tip_anchor = anchor;
     if (timed)
         SetTimer(S.dlg, PREF_TIP_TIMER, 6000, NULL);
 }
-static void add_pref_tip(HWND page, int field, WCHAR *text)
+/* The text of a control that is cut short, or explained, shown when the mouse rests on it. text: read
+ * each time, so a path that changes is shown as it is now. */
+static LRESULT CALLBACK hover_tip_proc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR text)
+{
+    if (m == WM_MOUSEMOVE && tip_anchor != h) {
+        TRACKMOUSEEVENT t = {sizeof t, TME_HOVER | TME_LEAVE, h, HOVER_DEFAULT};
+        TrackMouseEvent(&t);
+    } else if (m == WM_MOUSEHOVER && *(const WCHAR *)text)
+        show_tip(h, (const WCHAR *)text, false);
+    else if ((m == WM_MOUSELEAVE || m == WM_LBUTTONDOWN || m == WM_NCDESTROY) && tip_anchor == h)
+        hide_tip();
+    return S.subclass_default(h, m, w, l);
+}
+static void add_pref_tip(HWND page, int field, const WCHAR *text)
 {
     HWND control = GetDlgItem(page, field);
-    if (!control || !ensure_tip())
+    if (control && S.subclass)
+        S.subclass(control, hover_tip_proc, 5, (DWORD_PTR)text);
+}
+
+/* ---- an alert in the same look: the message beside the program's icon, then OK, and Cancel
+ * when it asks. Modal to the preferences; returns IDOK or IDCANCEL. ---- */
+#define PREF_ALERT_CLASS L"sniplite.preferences.alert"
+static struct {
+    bool ask, keys; /* keys: used from the keyboard, so the chosen button shows its ring */
+    int result;     /* 0 while open */
+    int focus, hot, down; /* 0 OK, 1 Cancel, -1 none */
+    RECT button[2], icon, body;
+    const WCHAR *text;
+} alert;
+static int alert_hit(LPARAM l)
+{
+    POINT p = {GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+    for (int i = 0; i <= (int)alert.ask; i++)
+        if (PtInRect(&alert.button[i], p))
+            return i;
+    return -1;
+}
+static void alert_paint(HWND h, HDC target)
+{
+    RECT r;
+    GetClientRect(h, &r);
+    BITMAPINFO bi = {.bmiHeader = {sizeof(BITMAPINFOHEADER), r.right, -r.bottom, 1, 32, BI_RGB}};
+    DWORD *bits = NULL;
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP bmp = dc ? CreateDIBSection(target, &bi, DIB_RGB_COLORS, (void **)&bits, NULL, 0) : NULL;
+    if (!bmp) {
+        if (dc)
+            DeleteDC(dc);
         return;
-    TTTOOLINFOW tool = {sizeof tool, TTF_IDISHWND | TTF_SUBCLASS, page, (UINT_PTR)control};
-    tool.lpszText = text;
-    SendMessageW(pref_tip, TTM_ADDTOOLW, 0, (LPARAM)&tool);
+    }
+    HGDIOBJ old_bmp = SelectObject(dc, bmp), old_font = SelectObject(dc, style.body);
+    Pix saved = style.pix;
+    style.pix = (Pix){bits, r.right, r.bottom, 0, 0};
+    COLORREF bg = style.card;
+    SetDCBrushColor(dc, bg);
+    FillRect(dc, &r, GetStockObject(DC_BRUSH));
+    int side = alert.icon.right - alert.icon.left;
+    HICON icon = (HICON)LoadImageW(S.inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, side, side, 0);
+    if (icon) {
+        DrawIconEx(dc, alert.icon.left, alert.icon.top, icon, side, side, 0, NULL, DI_NORMAL);
+        DestroyIcon(icon);
+    }
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, style.ink);
+    RECT body = alert.body;
+    DrawTextW(dc, alert.text, -1, &body, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+    for (int i = 0; i <= (int)alert.ask; i++) {
+        RECT b = alert.button[i];
+        bool primary = i == 0, lit = alert.hot == i, pressed = lit && alert.down == i;
+        COLORREF face = primary ? style.accent : style.field;
+        if (pressed)
+            face = tone(face, style.ink, primary ? 60 : 30);
+        else if (lit)
+            face = primary ? tone(face, RGB(255, 255, 255), 30) : tone(face, style.ink, 14);
+        float rad = (float)dip(h, 7);
+        px_round((float)b.left, (float)b.top, (float)b.right, (float)b.bottom, rad, face);
+        if (style.high && !primary)
+            px_shape((float)b.left, (float)b.top, (float)b.right, (float)b.bottom, rad, 1.f, style.ink);
+        if (alert.keys && alert.focus == i) {
+            float g = (float)dip(h, 3);
+            px_shape(b.left - g, b.top - g, b.right + g, b.bottom + g, rad + g, MAXI(1.5f, dip(h, 15) / 10.f),
+                     style.high ? style.ink : tone(bg, style.accent, 150));
+        }
+        SelectObject(dc, primary ? style.nav_sel : style.body);
+        SetTextColor(dc, primary ? style.on_accent : style.ink);
+        DrawTextW(dc, primary ? T(OK_BTN) : T(TR_CANCEL), -1, &b, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+    GdiFlush();
+    BitBlt(target, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
+    style.pix = saved;
+    SelectObject(dc, old_font);
+    SelectObject(dc, old_bmp);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+}
+static LRESULT CALLBACK alert_proc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    switch (m) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+    case WM_PRINTCLIENT: {
+        PAINTSTRUCT ps;
+        HDC dc = m == WM_PAINT ? BeginPaint(h, &ps) : (HDC)w;
+        alert_paint(h, dc);
+        if (m == WM_PAINT)
+            EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        int hot = alert_hit(l);
+        if (hot != alert.hot) {
+            alert.hot = hot;
+            TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0};
+            TrackMouseEvent(&t);
+            InvalidateRect(h, NULL, FALSE);
+        }
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        alert.hot = -1;
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_LBUTTONDOWN:
+        alert.down = alert_hit(l);
+        alert.keys = false;
+        if (alert.down >= 0) {
+            alert.focus = alert.down;
+            SetCapture(h);
+        }
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_LBUTTONUP: {
+        int was = alert.down;
+        alert.down = -1;
+        if (GetCapture() == h)
+            ReleaseCapture();
+        if (was >= 0 && alert_hit(l) == was)
+            alert.result = was ? IDCANCEL : IDOK;
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+        alert.down = -1;
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_KEYDOWN:
+        if (w == VK_ESCAPE)
+            alert.result = alert.ask ? IDCANCEL : IDOK;
+        else if (w == VK_RETURN || w == VK_SPACE)
+            alert.result = alert.focus ? IDCANCEL : IDOK;
+        else if (w == VK_TAB || w == VK_LEFT || w == VK_RIGHT) {
+            if (alert.ask)
+                alert.focus ^= 1;
+            alert.keys = true;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        return 0;
+    case WM_CLOSE:
+        alert.result = alert.ask ? IDCANCEL : IDOK;
+        return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static int pref_alert(const WCHAR *text, bool ask)
+{
+    hide_tip();
+    WNDCLASSW wc = {CS_DROPSHADOW, alert_proc, 0, 0, S.inst, NULL, LoadCursorW(NULL, IDC_ARROW), NULL, NULL,
+                    PREF_ALERT_CLASS};
+    RegisterClassW(&wc);
+    memset(&alert, 0, sizeof alert);
+    alert.ask = ask;
+    alert.hot = alert.down = -1;
+    alert.text = text;
+    HWND o = S.dlg;
+    int pad = dip(o, 24), side = dip(o, 40), gap = dip(o, 16), width = dip(o, 420);
+    int bh = dip(o, 32), bgap = dip(o, 10), body_w = width - 2 * pad - side - gap;
+    RECT body = {0, 0, body_w, 0};
+    int label[2] = {0, 0};
+    HDC dc = GetDC(o);
+    if (dc) {
+        HGDIOBJ old = SelectObject(dc, style.body);
+        DrawTextW(dc, text, -1, &body, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+        SelectObject(dc, style.nav_sel);
+        for (int i = 0; i <= (int)ask; i++) {
+            RECT t = {0};
+            DrawTextW(dc, i ? T(TR_CANCEL) : T(OK_BTN), -1, &t, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            label[i] = t.right;
+        }
+        SelectObject(dc, old);
+        ReleaseDC(o, dc);
+    }
+    int text_h = MAXI(body.bottom, dip(o, 18)), block = MAXI(side, text_h);
+    int height = pad + block + dip(o, 24) + bh + pad;
+    alert.icon = (RECT){pad, pad, pad + side, pad + side};
+    alert.body = (RECT){pad + side + gap, pad + (block - text_h) / 2, width - pad, pad + (block - text_h) / 2 + text_h};
+    int top = height - pad - bh, right = width - pad;
+    for (int i = 0; i <= (int)ask; i++) {
+        int bw = MAXI(dip(o, 88), label[i] + dip(o, 32));
+        alert.button[i] = (RECT){right - bw, top, right, top + bh};
+        right -= bw + bgap;
+    }
+    RECT owner;
+    GetWindowRect(o, &owner);
+    int x = (owner.left + owner.right - width) / 2, y = (owner.top + owner.bottom - height) / 2;
+    HWND w = CreateWindowExW(0, PREF_ALERT_CLASS, T(SETTINGS_TITLE), WS_POPUP, x, y, width, height, o, NULL, S.inst, NULL);
+    if (!w)
+        return ask ? MessageBoxW(o, text, T(SETTINGS_TITLE), MB_OKCANCEL | MB_ICONQUESTION)
+                   : MessageBoxW(o, text, T(SETTINGS_TITLE), MB_OK | MB_ICONWARNING);
+    DWORD round = 2; /* DWMWCP_ROUND */
+    DwmSetWindowAttribute(w, 33, &round, sizeof round);
+    BOOL dark = style.dark;
+    DwmSetWindowAttribute(w, 20, &dark, sizeof dark);
+    EnableWindow(o, FALSE);
+    ShowWindow(w, SW_SHOW);
+    MessageBeep(ask ? MB_ICONQUESTION : MB_ICONWARNING);
+    MSG msg;
+    while (!alert.result) {
+        BOOL got = GetMessageW(&msg, NULL, 0, 0);
+        if (got <= 0) {
+            if (!got)
+                PostQuitMessage((int)msg.wParam);
+            alert.result = IDCANCEL;
+            break;
+        }
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    EnableWindow(o, TRUE); /* first, so that the preferences take the activation back */
+    DestroyWindow(w);
+    return alert.result;
 }
 static void move_page(void)
 {
@@ -1795,8 +2074,6 @@ static void select_page(int i)
         return;
     int old = S.active_page;
     hide_tip();
-    if (pref_tip)
-        SendMessageW(pref_tip, TTM_ACTIVATE, FALSE, 0);
     if (old >= 0)
         InvalidateRect(S.nav[old], NULL, FALSE);
     S.active_page = i;
@@ -1804,8 +2081,6 @@ static void select_page(int i)
     S.wheel[SB_VERT] = 0;
     if (!ensure_page(i)) {
         S.active_page = old;
-        if (pref_tip)
-            SendMessageW(pref_tip, TTM_ACTIVATE, TRUE, 0);
         return;
     }
     if (i == PG_HOTKEYS)
@@ -1839,8 +2114,6 @@ static void select_page(int i)
     if (!(GetWindowLongPtrW(next, GWL_STYLE) & WS_VISIBLE))
         flags |= SWP_SHOWWINDOW;
     SetWindowPos(next, HWND_TOP, 0, 0, 0, 0, flags);
-    if (pref_tip)
-        SendMessageW(pref_tip, TTM_ACTIVATE, TRUE, 0);
     RECT visible;
     GetClientRect(S.viewport, &visible);
     OffsetRect(&visible, S.scroll[SB_HORZ], S.scroll[SB_VERT]);
@@ -1888,7 +2161,6 @@ static void populate_page(int i)
         SendDlgItemMessageW(p, IDC_LANG, CB_SETCURSEL, lang_choice() + 1, 0);
         SendDlgItemMessageW(p, IDC_THEME, CB_SETCURSEL, S.cfg.theme, 0);
         CheckDlgButton(p, IDC_AUTOSTART, autostart_on());
-        EnableWindow(GetDlgItem(p, IDC_AUTOSTART), !S.portable);
         CheckDlgButton(p, IDC_TRAY, S.cfg.tray);
         CheckDlgButton(p, IDC_OPEN_CAPTURE, S.cfg.open_capture);
         break;
@@ -1907,8 +2179,8 @@ static void populate_page(int i)
         show_names();
         SendDlgItemMessageW(p, IDC_NAME, CB_SETCURSEL, S.cfg.name, 0);
         show_save_dir();
-        add_pref_tip(p, IDC_DXGI, (WCHAR *)T(C_DXGI_TIP));
-        add_pref_tip(p, IDC_GDI, (WCHAR *)T(C_GDI_TIP));
+        add_pref_tip(p, IDC_DXGI, T(C_DXGI_TIP));
+        add_pref_tip(p, IDC_GDI, T(C_GDI_TIP));
         break;
     case PG_PIN:
         CheckDlgButton(p, IDC_PIN_TOP, S.cfg.pin_top);
@@ -2060,7 +2332,7 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             DeleteObject(style.heading);
         if (style.title)
             DeleteObject(style.title);
-        pref_tip = NULL; /* Windows destroys the owned tooltip with this dialog. */
+        pref_tip = NULL; /* Windows destroys the owned tip with this dialog. */
         if (style.button_dc) DeleteDC(style.button_dc);
         if (style.button_bitmap) DeleteObject(style.button_bitmap);
         style.button_dc = NULL;
@@ -2100,8 +2372,6 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         hide_tip();
         fit_settings(h);
         pref_fonts(h);
-        if (pref_tip)
-            SendMessageW(pref_tip, TTM_SETMAXTIPWIDTH, 0, dip(h, 360));
         memset(S.page_width, 0, sizeof S.page_width);
         layout_pages();
         reveal_control(GetFocus());

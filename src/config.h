@@ -29,8 +29,8 @@ typedef struct {
     bool app_name;                    /* the program whose window was captured goes in front of the file's name */
     int app_title;                    /* and by what: 0 the program's name, 1 the window's title */
     bool open_capture;                /* sniplite opened by hand starts a capture, and quits when it is done */
-    WCHAR save_dir[MAX_PATH];         /* default save location; empty: the desktop */
-    WCHAR rec_dir[MAX_PATH];          /* where recordings go; empty: save_dir, then the desktop */
+    WCHAR save_dir[MAX_PATH];         /* default save location; empty: config_default_dir */
+    WCHAR rec_dir[MAX_PATH];          /* where recordings go; empty: save_dir, then config_default_dir */
     int rec_format;                   /* REC_FMT_MP4, REC_FMT_GIF */
     int rec_fps;                      /* 10, 15, 30, 60 */
     int rec_countdown;                /* 0 or 3 seconds */
@@ -50,6 +50,9 @@ void config_set_last_dir(const WCHAR *dir);  /* and the save dialog's folder, af
 void config_set_color_hex(bool on);          /* and the picker's HEX / RGB, from the picker */
 void config_set_rec(int format, int fps, int countdown, bool cursor, bool click_fx, int audio);
 void config_path(WCHAR *out, int cap);
+/* Where captures (record: recordings) go when the settings name no folder: Downloads\sniplite\Screenshots or
+ * \Recordings, made when make is set. dir: MAX_PATH characters; false (and empty) when Downloads is not known. */
+bool config_default_dir(bool record, bool make, WCHAR *dir);
 /* The name of a file made at that time, without its ending. app: a program's file name or a window's title to put in
  * front of it with a "_", or NULL; as name_app makes it. out: NAME_CAP characters; returns its length. */
 int name_format(int name, const SYSTEMTIME *t, const WCHAR *app, WCHAR *out);

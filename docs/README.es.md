@@ -122,7 +122,7 @@ Selecciona la zona y pulsa Ctrl+Shift+R (o el botón Grabar) para MP4, o Ctrl+Sh
 
 **¿Dónde se guardan las capturas?**
 
-Ctrl+S abre el cuadro de diálogo de guardar en la última carpeta que usaste; la primera vez, o si esa carpeta ya no existe, en la carpeta de guardado predeterminada si la cambiaste, y si no, en Imágenes. Las capturas rápidas (Shift+F1) van directamente a la carpeta de guardado predeterminada: el escritorio, mientras no la cambies en la pestaña Captura de los ajustes. Marca allí «Guardar también cada captura en un archivo» y cada captura que copies o fijes se guarda también en esa carpeta. En «Formato del nombre», en la misma pestaña, eliges cómo se llaman los archivos, entre unos cuantos formatos de fecha y hora. Si marcas debajo «Empezar el nombre del archivo con:», cada nombre empieza por el programa cuya ventana capturaste, como `Obsidian_sniplite_2026-12-03_10-15-00.png`, o por el título de esa ventana, según lo que elijas en la lista de debajo.
+Ctrl+S abre el cuadro de diálogo de guardar en la última carpeta que usaste; la primera vez, o si esa carpeta ya no existe, en la carpeta de guardado predeterminada si la cambiaste, y si no, en `Downloads\sniplite\Screenshots`. Las capturas rápidas (Shift+F1) van directamente a la carpeta de guardado predeterminada: `Downloads\sniplite\Screenshots`, mientras no la cambies en la pestaña Captura de los ajustes. Las grabaciones sin carpeta propia van a `Downloads\sniplite\Recordings`; las carpetas que faltan se crean. Marca allí «Guardar también cada captura en un archivo» y cada captura que copies o fijes se guarda también en esa carpeta. En «Formato del nombre», en la misma pestaña, eliges cómo se llaman los archivos, entre unos cuantos formatos de fecha y hora. Si marcas debajo «Empezar el nombre del archivo con:», cada nombre empieza por el programa cuya ventana capturaste, como `Obsidian_sniplite_2026-12-03_10-15-00.png`, o por el título de esa ventana, según lo que elijas en la lista de debajo.
 
 **¿Y si los atajos molestan en un juego?**
 
@@ -146,7 +146,7 @@ sniplite sigue el idioma de Windows. Para usar otro, abre los ajustes desde el i
 
 **¿Cómo se actualiza?**
 
-Una vez al día, sniplite pregunta a GitHub si hay una versión más reciente. Si la hay, aparece un aviso abajo a la derecha y un clic lo actualiza. Solo se comprueba el número de versión y no se envía nada; puedes desactivarlo en los ajustes. Las versiones portables no buscan actualizaciones: descarga la nueva en [Releases](https://github.com/dark-hxx/sniplite/releases/latest).
+Una vez al día, sniplite pregunta a GitHub si hay una versión más reciente. Si la hay, aparece un aviso abajo a la derecha y un clic lo actualiza. Solo se comprueba el número de versión y no se envía nada; puedes desactivarlo en los ajustes. Las versiones portables no buscan actualizaciones: descarga la nueva en [Releases](https://github.com/dark-hxx/sniplite/releases/latest). Las versiones portables también pueden activar **Iniciar con Windows** en la pestaña General de los ajustes: crea en la carpeta Inicio un acceso directo al EXE actual; si mueves el EXE, vuelve a activarlo.
 
 **¿Cómo se desinstala?**
 

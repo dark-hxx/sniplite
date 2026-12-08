@@ -122,7 +122,7 @@ Bereich auswählen und Ctrl+Shift+R (oder die Aufnahme-Schaltfläche) für MP4 b
 
 **Wo werden die Aufnahmen gespeichert?**
 
-Ctrl+S öffnet den Speichern-Dialog in dem Ordner, in dem Sie zuletzt gespeichert haben; beim ersten Mal, oder wenn es den Ordner nicht mehr gibt, im Standardspeicherort, falls Sie ihn geändert haben, sonst im Ordner Bilder. Schnellaufnahmen (Shift+F1) landen direkt im Standardspeicherort; das ist der Desktop, solange Sie ihn nicht in den Einstellungen auf der Seite Aufnahme ändern. Wer dort „Aufnahmen zusätzlich als Datei speichern“ ankreuzt, bekommt jede kopierte oder angeheftete Aufnahme auch als Datei in diesem Ordner. Unter „Dateinamenformat“ auf derselben Seite lässt sich wählen, wie die Dateien heißen, aus ein paar Mustern mit Datum und Uhrzeit. Mit „Dateinamen beginnen mit:“ darunter beginnt jeder Name mit dem Programm, dessen Fenster Sie aufgenommen haben, etwa `Obsidian_sniplite_2026-12-03_10-15-00.png`, oder mit dem Titel dieses Fensters, je nach Auswahl in der Liste darunter.
+Ctrl+S öffnet den Speichern-Dialog in dem Ordner, in dem Sie zuletzt gespeichert haben; beim ersten Mal, oder wenn es den Ordner nicht mehr gibt, im Standardspeicherort, falls Sie ihn geändert haben, sonst in `Downloads\sniplite\Screenshots`. Schnellaufnahmen (Shift+F1) landen direkt im Standardspeicherort; das ist `Downloads\sniplite\Screenshots`, solange Sie ihn nicht in den Einstellungen auf der Seite Aufnahme ändern. Videos ohne eigenen Speicherort landen in `Downloads\sniplite\Recordings`; fehlende Ordner werden angelegt. Wer dort „Aufnahmen zusätzlich als Datei speichern“ ankreuzt, bekommt jede kopierte oder angeheftete Aufnahme auch als Datei in diesem Ordner. Unter „Dateinamenformat“ auf derselben Seite lässt sich wählen, wie die Dateien heißen, aus ein paar Mustern mit Datum und Uhrzeit. Mit „Dateinamen beginnen mit:“ darunter beginnt jeder Name mit dem Programm, dessen Fenster Sie aufgenommen haben, etwa `Obsidian_sniplite_2026-12-03_10-15-00.png`, oder mit dem Titel dieses Fensters, je nach Auswahl in der Liste darunter.
 
 **Und wenn die Tastenkürzel ein Spiel stören?**
 
@@ -146,7 +146,7 @@ sniplite richtet sich nach der Sprache von Windows. Für eine andere öffnen Sie
 
 **Wie aktualisiere ich es?**
 
-Einmal am Tag fragt sniplite bei GitHub nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Hinweis, und ein Klick aktualisiert. Geprüft wird nur die Versionsnummer, hochgeladen wird nichts; in den Einstellungen lässt sich das abschalten. Die portablen Versionen suchen nicht nach Updates: Die neue Version gibt es unter [Releases](https://github.com/dark-hxx/sniplite/releases/latest).
+Einmal am Tag fragt sniplite bei GitHub nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Hinweis, und ein Klick aktualisiert. Geprüft wird nur die Versionsnummer, hochgeladen wird nichts; in den Einstellungen lässt sich das abschalten. Die portablen Versionen suchen nicht nach Updates: Die neue Version gibt es unter [Releases](https://github.com/dark-hxx/sniplite/releases/latest). Auch die portablen Versionen können auf der Seite Allgemein der Einstellungen **Mit Windows starten** einschalten: Das legt im Autostart-Ordner eine Verknüpfung zur aktuellen EXE an; nach dem Verschieben der EXE einfach erneut einschalten.
 
 **Wie deinstalliere ich es?**
 
