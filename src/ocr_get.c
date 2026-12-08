@@ -17,6 +17,8 @@
  * Runs in the preferences window's process, on a worker thread, or in the helper that
  * reads text (the carried zip, the first time; the runtime files a module lacks). */
 #include "ocr.h"
+#include "line2para.h"
+#include "http.h"
 #include "module_archive.h"
 #include "update.h"
 
@@ -80,10 +82,10 @@ static bool part_path(const WCHAR *name, const WCHAR *suffix, WCHAR *path, int c
 }
 
 /* one file into the module's folder: written under another name, then given its own */
-static bool file_write(const WCHAR *name, const uint8_t *data, uint32_t n)
+static bool file_write(const WCHAR *name, const uint8_t *data, uint32_t n, const WCHAR *suffix)
 {
     WCHAR path[MAX_PATH * 2], tmp[MAX_PATH * 2];
-    if (!part_path(name, L"", path, COUNTOF(path)) || !part_path(name, L".part", tmp, COUNTOF(tmp)))
+    if (!part_path(name, L"", path, COUNTOF(path)) || !part_path(name, suffix, tmp, COUNTOF(tmp)))
         return false;
     HANDLE h = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     DWORD wrote = 0;
@@ -156,7 +158,7 @@ static int zip_unpack(const uint8_t *zip, size_t n)
             if (memcmp(sha, part->sha, 32))
                 result = OCR_GET_CHECK;
         }
-        if (result == OCR_GET_OK && !file_write(file, out, usize))
+        if (result == OCR_GET_OK && !file_write(file, out, usize, L".part"))
             result = OCR_GET_WRITE;
         mem_free(mem);
         if (result != OCR_GET_OK)
@@ -252,6 +254,50 @@ static bool pack_open(Pack *k)
     return false;
 }
 
+static bool paragraph_digest(const BYTE *data)
+{
+    static const char hex[] = "0123456789abcdef";
+    BYTE digest[32];
+    module_sha256(data, PARA_MODEL_SIZE, digest);
+    for (int i = 0; i < 32; i++)
+        if (hex[digest[i] >> 4] != PARA_MODEL_SHA256[2*i] || hex[digest[i] & 15] != PARA_MODEL_SHA256[2*i+1])
+            return false;
+    return true;
+}
+
+BYTE *ocr_paragraph_weights(bool download, HANDLE cancel)
+{
+    BYTE *data = mem_alloc(PARA_MODEL_SIZE);
+    if (!data) return NULL;
+    WCHAR path[MAX_PATH * 2];
+    if (!part_path(PARA_MODEL_NAME, L"", path, COUNTOF(path))) { mem_free(data); return NULL; }
+    HANDLE local = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (local != INVALID_HANDLE_VALUE) {
+        LARGE_INTEGER size;
+        bool ok = GetFileSizeEx(local, &size) && size.QuadPart == PARA_MODEL_SIZE && read_at(local, 0, data, PARA_MODEL_SIZE);
+        CloseHandle(local);
+        if (ok && paragraph_digest(data)) return data;
+    }
+    /* The offline portable carries the fixed-size weights immediately before
+     * the original OCR zip. Older portables end in the same unmodified zip. */
+    Pack pack;
+    if (pack_open(&pack)) {
+        bool ok = pack.at >= PARA_MODEL_SIZE && read_at(pack.f, pack.at - PARA_MODEL_SIZE, data, PARA_MODEL_SIZE);
+        CloseHandle(pack.f);
+        if (ok && paragraph_digest(data)) return data;
+    }
+    mem_free(data);
+    if (!download) return NULL;
+    DWORD size, error;
+    if (!http_binary(PARA_MODEL_BASE PARA_MODEL_NAME, PARA_MODEL_SIZE, cancel, &data, &size, &error)) return NULL;
+    if (size != PARA_MODEL_SIZE || !paragraph_digest(data)) { mem_free(data); return NULL; }
+    WCHAR suffix[48];
+    wsprintfW(suffix, L".%lu.%lu.part", GetCurrentProcessId(), GetCurrentThreadId());
+    /* A read-only portable can still use the verified bytes for this session. */
+    file_write(PARA_MODEL_NAME, data, size, suffix);
+    return data;
+}
+
 bool ocr_packed(void)
 {
     static int known; /* 1 no, 2 yes: the program's file does not change while it runs */
@@ -321,6 +367,8 @@ bool ocr_remove(void)
         if (part_path(kParts[i].name, L".part", path, COUNTOF(path)))
             DeleteFileW(path);
     }
+    if (part_path(PARA_MODEL_NAME, L"", path, COUNTOF(path)))
+        DeleteFileW(path);
     for (int i = 0; i < COUNTOF(kNotes); i++)
         if (part_path(kNotes[i], L"", path, COUNTOF(path)))
             DeleteFileW(path);

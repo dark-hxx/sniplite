@@ -61,7 +61,8 @@ call :sized %RUNTIME_ZIP% RUNTIME_BYTES || exit /b 1
 
 copy /y build\sniplite_win_setup_amd64.exe %D% >nul || exit /b 1
 copy /y build\sniplite.exe %D%\sniplite_%V%_portable_x64.exe >nul || exit /b 1
-copy /b /y build\sniplite.exe + %ZIP% %D%\sniplite_%V%_portable_with_OCR_x64.exe >nul || exit /b 1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack_line2para.ps1 || exit /b 1
+copy /b /y build\sniplite.exe + build\line2para.onnx + %ZIP% %D%\sniplite_%V%_portable_with_OCR_x64.exe >nul || exit /b 1
 
 for %%f in (%D%\* %ZIP% %RUNTIME_ZIP%) do echo %%~nxf  %%~zf bytes
 exit /b 0

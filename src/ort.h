@@ -41,6 +41,7 @@ enum {
     X(2, GetErrorMessage, const char *, (const OrtStatus *))                                                           \
     X(3, CreateEnv, OrtStatus *, (int log_level, const char *log_id, OrtEnv **))                                       \
     X(7, CreateSession, OrtStatus *, (const OrtEnv *, const wchar_t *path, const OrtSessionOptions *, OrtSession **))  \
+    X(8, CreateSessionFromArray, OrtStatus *, (const OrtEnv *, const void *, size_t, const OrtSessionOptions *, OrtSession **)) \
     X(9, Run, OrtStatus *,                                                                                             \
       (OrtSession *, const void *run_options, const char *const *in_names, const OrtValue *const *in, size_t nin,      \
        const char *const *out_names, size_t nout, OrtValue **out))                                                     \
@@ -76,6 +77,9 @@ typedef struct {
     ORT_FUNCTIONS(X)
 #undef X
 } Ort;
+
+/* Borrowed by image translation after recognition has initialized the OCR runtime. */
+const Ort *ocr_paragraph_runtime(OrtEnv **env, OrtMemoryInfo **memory);
 
 static inline void ort_bind(Ort *o, const void *api)
 {

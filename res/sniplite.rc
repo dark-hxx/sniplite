@@ -12,6 +12,7 @@
 #define FILE_NAME "sniplite.exe"
 
 IDI_APP ICON "sniplite.ico"
+IDR_LINE2PARA_LICENSE RCDATA "line2para-license.txt"
 
 /* The dialogs give the places and sizes only. Every text is set when a dialog opens,
  * from src/lang_text.h, and the font named here is replaced by the font of the
