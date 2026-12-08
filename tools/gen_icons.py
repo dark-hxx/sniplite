@@ -39,7 +39,7 @@ def _mosaic_svg():
     return "".join(out)
 
 
-# Exact enum order matching src/draw.h (IC_RECT .. IC_FOLDER, 35 icons).
+# Exact enum order matching src/draw.h (IC_RECT .. IC_FOLDER, 36 icons).
 # Geometry sourced from Lucide Icons (https://lucide.dev, ISC License).
 ICONS = [
     ("IC_RECT", "square",
@@ -117,6 +117,11 @@ ICONS = [
     ("IC_REC", "circle-dot",
      '<circle cx="12" cy="12" r="9.5" />'
      '<circle data-op="disc" cx="12" cy="12" r="3.8" />'),
+    ("IC_GIF", "gif",
+     '<path data-width="2" d="M8.5 8.5a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-3.5H6" />'
+     '<path data-width="2" d="M12 6.5v11" />'
+     '<path data-width="2" d="M15.5 17.5v-11H21" />'
+     '<path data-width="2" d="M15.5 12h4.2" />'),
     ("IC_EYEDROPPER", "pipette",
      '<path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12" />'
      '<path d="m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z" />'

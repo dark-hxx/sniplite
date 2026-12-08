@@ -19,12 +19,17 @@ _Static_assert(sizeof(OvAnno) == AN_BYTES, "annotation layout");
 _Static_assert(offsetof(OvAnno, pt) == AN_PT, "annotation points");
 _Static_assert(offsetof(OvAnno, fill) == AN_FILL, "annotation fill");
 
+void ov_style_reset(void);
+int ov_style_tool_px(int tool);
+int ov_style_prop_size(void);
+void ov_style_wheel(int dir);
+bool ov_style_disabled(int id);
 void ov_style_begin(OvAnno *a);
 bool ov_style_command(int id);
 void ov_style_sample(POINT p);
 uint64_t ov_style_key(void);
 bool ov_style_active(int id);
-bool ov_style_button(const Surf *s, int id, const RECT *r);
+bool ov_style_button(const Surf *s, int id, const RECT *r, const RECT *band);
 const WCHAR *ov_style_tip(int id);
 void ov_style_ellipse(const OvAnno *a, const Surf *s);
 bool ov_style_hit(const OvAnno *a, POINT p, int margin);

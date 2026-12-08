@@ -30,8 +30,8 @@
 - **Complet** : captures, épingles, flèches, texte, mosaïque, projecteur, loupe : tout y est
 - **Mesurer** : une règle d'écran mesure la distance, la taille et l'angle entre deux points ; Maj accroche à 0°/45°/90°, Alt mesure depuis le centre et Entrée copie le relevé ; la règle de bord garde des graduations en haut et à gauche de l'écran, avec un fin réticule qui suit la souris, un cadre de coordonnées et une loupe de pixels à l'arrêt
 - **Reconnaissance de texte** : lit le texte d'une capture, tableaux compris ; un module facultatif qui fonctionne entièrement sur votre ordinateur
-- **Captures défilantes** : la page défile toute seule et elle est assemblée au fur et à mesure
-- **Enregistrement** : sélectionnez une zone et appuyez sur Ctrl+Shift+R pour l'enregistrer avec le pointeur en MP4 (H.264, 30 i/s) ; la barre permet de mettre en pause ; le menu de la zone de notification, ou un raccourci que vous définissez dans l'onglet Raccourcis des préférences, lance l'enregistrement dès que la zone est choisie
+- **Captures défilantes** : faites défiler la page manuellement, elle est assemblée au fur et à mesure
+- **Enregistrement** : sélectionnez une zone et appuyez sur Ctrl+Shift+R pour enregistrer en MP4 (H.264) ou Ctrl+Shift+G (le bouton GIF à gauche d'Enregistrer) pour un GIF, avec pause/reprise ; le menu de la zone de notification, ou un raccourci que vous définissez dans l'onglet Raccourcis des préférences, lance l'enregistrement dès que la zone est choisie
 - **Propre** : sans publicité, open source, sans journaux, sans collecte de données
 - **Multilingue** : 8 langues ; suit celle de Windows, sauf si vous en choisissez une
 
@@ -63,13 +63,14 @@ Il existe aussi deux versions portables, sans installation : `sniplite_<version>
 | **Clic du milieu** | Épingler la capture à l'écran |
 | **Ctrl+O** | Reconnaître le texte de la sélection |
 | **Ctrl+Shift+C** | Copier le texte de la sélection |
-| **Ctrl+L** | Capture défilante : la page défile seule, cliquez sur le texte d'état pour suspendre |
+| **Ctrl+L** | Capture défilante : faites défiler la page manuellement pour l'assembler |
 | **Ctrl+R** | Saisir la position et la taille de la sélection, ou choisir un préréglage |
+| **Ctrl+Shift+G** | Enregistrer la sélection en GIF ; cliquez sur le bouton d'arrêt ou appuyez sur Esc pour terminer |
 | **Ctrl+Shift+R** | Enregistrer la sélection en vidéo MP4 ; cliquez sur le bouton d'arrêt ou appuyez sur Esc pour terminer |
 | **Bouton pause** | Met l'enregistrement en pause ou le reprend ; le temps en pause n'est pas dans la vidéo |
 | **Esc** | Annuler la capture |
 | **Flèches**, **W A S D** | Déplacer le curseur ou la sélection d'un pixel ; de dix avec Shift |
-| **Molette** | Pendant la capture : choisir une fenêtre plus grande ou plus petite ; sur une épingle : zoomer |
+| **Molette** | Pendant la capture : choisir une fenêtre plus grande ou plus petite ; en annotation : ajuster en continu l'épaisseur du trait ou du texte (avec limites) ; sur une épingle : zoomer |
 | **Double-clic** | Fermer une épingle |
 
 Un clic sur l'étiquette de taille au-dessus d'une sélection ouvre la même fenêtre : position et taille en pixels, comme les prend `sniplite capture --rect`, et des préréglages comme 1920 × 1080.
@@ -113,11 +114,11 @@ Appuyez sur F2 (ou lancez `sniplite pick`) : une pipette avec loupe apparaît su
 
 **Comment faire une capture défilante ?**
 
-Sélectionnez la zone et appuyez sur Ctrl+L : sniplite fait défiler la page et l'assemble au fur et à mesure. Cliquez sur le texte d'état de la barre pour suspendre ou reprendre, ou faites défiler vous-même. Une bande à côté de la zone montre le résultat. Enter copie et Esc annule ; vous pouvez aussi enregistrer, épingler ou lire le texte.
+Sélectionnez la zone, appuyez sur Ctrl+L et faites défiler la page vous-même : sniplite l'assemble au fur et à mesure. Une bande à côté de la zone montre le résultat. Enter copie et Esc annule ; vous pouvez aussi enregistrer, épingler ou lire le texte.
 
 **Comment enregistrer l'écran ?**
 
-Sélectionnez la zone et appuyez sur Ctrl+Shift+R : une petite barre apparaît avec le temps écoulé, un bouton de pause et un bouton d'arrêt ; cliquez sur l'arrêt ou appuyez sur Esc pour terminer, et le MP4 est enregistré là où vont vos captures, avec une notification. Cliquez sur pause (ou appuyez sur Espace quand la barre a le focus) pour mettre en pause, et le temps de pause n'est pas dans la vidéo ; le pointeur de la souris est enregistré aussi. L'enregistrement utilise la carte graphique (duplication de bureau DXGI et Media Foundation), nécessite Windows 10 ou 11 et couvre un seul écran à la fois ; les contenus protégés par le matériel (certains lecteurs, vidéos DRM) apparaissent en noir. La barre d'enregistrement n'apparaît pas dans la vidéo.
+Sélectionnez la zone et appuyez sur Ctrl+Shift+R (ou sur Enregistrer) pour un MP4, ou Ctrl+Shift+G (le bouton GIF à sa gauche) pour un GIF : une barre assortie à celle de la capture apparaît avec les réglages de format, FPS, audio, curseur, compte à rebours et démarrage ; pendant l'enregistrement, elle affiche le temps écoulé, la pause et l'arrêt. Cliquez sur l'arrêt ou appuyez sur Esc pour terminer, et le fichier est enregistré dans l'emplacement défini, avec une notification. Cliquez sur pause (ou appuyez sur Ctrl+Shift+P) pour mettre en pause, et le temps de pause n'est pas dans la vidéo ; le pointeur de la souris est enregistré aussi. L'enregistrement utilise la carte graphique (duplication de bureau DXGI et Media Foundation), nécessite Windows 10 ou 11 et couvre un seul écran à la fois ; les contenus protégés par le matériel (certains lecteurs, vidéos DRM) apparaissent en noir. La barre d'enregistrement n'apparaît pas dans la vidéo.
 
 **Où sont enregistrées les captures ?**
 

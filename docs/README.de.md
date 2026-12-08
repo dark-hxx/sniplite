@@ -30,8 +30,8 @@
 - **Komplett**: Screenshots, Pins, Pfeile, Text, Verpixeln, Spotlight, Lupe, alles dabei
 - **Messen**: Ein Bildschirmlinieal misst Abstand, Größe und Winkel zwischen zwei Punkten; Umschalt rastet auf 0°/45°/90° ein, Alt misst von der Mitte aus, Enter kopiert den Messwert; das Randlineal zeigt dauerhaft Skalen am oberen und linken Bildschirmrand, ein dünnes Fadenkreuz folgt der Maus und zeigt beim Anhalten die Koordinaten samt Pixel-Lupe
 - **Texterkennung**: liest den Text einer Aufnahme, auch Tabellen; ein optionales Modul, das vollständig auf dem eigenen Computer läuft
-- **Scrollaufnahmen**: die Seite scrollt von selbst und wird laufend zusammengesetzt
-- **Aufnahme**: Bereich auswählen und Ctrl+Shift+R drücken, um ihn mit dem Mauszeiger als MP4 (H.264, 30 fps) aufzunehmen; die Leiste kann pausieren; das Infobereichsmenü oder eine Taste, die Sie in den Einstellungen auf der Seite Tasten festlegen, startet die Aufnahme direkt nach der Bereichsauswahl
+- **Scrollaufnahmen**: Seite manuell scrollen, sie wird laufend zusammengesetzt
+- **Aufnahme**: Bereich auswählen und Ctrl+Shift+R für MP4 (H.264) oder Ctrl+Shift+G (die GIF-Schaltfläche links neben der Aufnahme) für GIF drücken, mit Pause/Fortsetzen; das Infobereichsmenü oder eine Taste, die Sie in den Einstellungen auf der Seite Tasten festlegen, startet die Aufnahme direkt nach der Bereichsauswahl
 - **Sauber**: keine Werbung, Open Source, keine Protokolle, keine Datensammlung
 - **Mehrsprachig**: 8 Sprachen; richtet sich nach Windows, solange Sie keine wählen
 
@@ -63,13 +63,14 @@ Dazu gibt es zwei portable Versionen ohne Installation: `sniplite_<Version>_port
 | **Mittelklick** | Aufnahme anheften |
 | **Ctrl+O** | Text der Auswahl erkennen |
 | **Ctrl+Shift+C** | Text der Auswahl kopieren |
-| **Ctrl+L** | Scrollaufnahme: scrollt von selbst, Klick auf den Statustext pausiert |
+| **Ctrl+L** | Scrollaufnahme: manuell scrollen zum Zusammensetzen |
 | **Ctrl+R** | Position und Größe der Auswahl eingeben oder eine Vorgabe wählen |
+| **Ctrl+Shift+G** | Auswahl als GIF aufnehmen; zum Beenden auf die Stopp-Schaltfläche klicken oder Esc drücken |
 | **Ctrl+Shift+R** | Auswahl als MP4-Video aufnehmen; zum Beenden auf die Stopp-Schaltfläche klicken oder Esc drücken |
 | **Pause-Schaltfläche** | Pausiert die Aufnahme oder setzt sie fort; die Pausenzeit ist nicht im Video |
 | **Esc** | Aufnahme abbrechen |
 | **Pfeiltasten**, **W A S D** | Cursor oder Auswahl um 1 Pixel verschieben, mit Shift um 10 |
-| **Mausrad** | Bei der Aufnahme: größeres oder kleineres Fenster wählen; auf einem Pin: zoomen |
+| **Mausrad** | Bei der Aufnahme: größeres oder kleineres Fenster wählen; beim Zeichnen: Strich-/Schriftstärke stufenlos anpassen (mit Grenzwerten); auf einem Pin: zoomen |
 | **Doppelklick** | Pin schließen |
 
 Ein Klick auf die Größenangabe über einer Auswahl öffnet dasselbe Fenster: Position und Größe in Pixeln, wie `sniplite capture --rect` sie nimmt, und Vorgaben wie 1920 × 1080.
@@ -113,11 +114,11 @@ Mit F2 (oder `sniplite pick`) erscheint eine Farbpipette mit Lupe auf dem Bildsc
 
 **Wie mache ich eine Scrollaufnahme?**
 
-Den Bereich auswählen und Ctrl+L drücken: sniplite scrollt die Seite selbst und setzt sie dabei zusammen. Ein Klick auf den Statustext der Leiste pausiert oder setzt fort; selbst scrollen geht auch. Ein Streifen neben dem Bereich zeigt das Ergebnis. Enter kopiert, Esc bricht ab; speichern, anheften oder den Text erkennen geht ebenfalls.
+Den Bereich auswählen, Ctrl+L drücken und die Seite selbst scrollen: sniplite setzt sie laufend zusammen. Ein Streifen neben dem Bereich zeigt das Ergebnis. Enter kopiert, Esc bricht ab; speichern, anheften oder den Text erkennen geht ebenfalls.
 
 **Wie nehme ich den Bildschirm auf?**
 
-Bereich auswählen und Ctrl+Shift+R drücken: Eine kleine Leiste mit Laufzeit, Pause- und Stopp-Schaltfläche erscheint; auf Stopp klicken oder Esc drücken, und die MP4-Datei wird dort gespeichert, wo auch Ihre Screenshots landen, mit einer Meldung. Pause anklicken (oder Leertaste, wenn die Leiste den Fokus hat) hält die Aufnahme an, und die Pausenzeit ist nicht im Video; der Mauszeiger wird ebenfalls aufgenommen. Die Aufnahme nutzt die Grafikkarte (DXGI Desktop Duplication und Media Foundation), setzt Windows 10 oder 11 voraus und erfasst jeweils einen Monitor; hardwaregeschützte Inhalte (manche Player, DRM-Videos) erscheinen schwarz. Die Aufnahmeleiste selbst ist nicht im Video.
+Bereich auswählen und Ctrl+Shift+R (oder die Aufnahme-Schaltfläche) für MP4 bzw. Ctrl+Shift+G (die GIF-Schaltfläche links daneben) für GIF drücken: Eine Leiste im Stil der Screenshot-Werkzeugleiste erscheint mit Format, FPS, Audio, Cursor, Countdown und Start; während der Aufnahme zeigt sie Laufzeit, Pause und Stopp. Auf Stopp klicken oder Esc drücken, und die Datei wird im festgelegten Aufnahmeordner gespeichert, mit einer Meldung. Pause anklicken (oder Ctrl+Shift+P drücken) hält die Aufnahme an, und die Pausenzeit ist nicht im Video; der Mauszeiger wird ebenfalls aufgenommen. Die Aufnahme nutzt die Grafikkarte (DXGI Desktop Duplication und Media Foundation), setzt Windows 10 oder 11 voraus und erfasst jeweils einen Monitor; hardwaregeschützte Inhalte (manche Player, DRM-Videos) erscheinen schwarz. Die Aufnahmeleiste selbst ist nicht im Video.
 
 **Wo werden die Aufnahmen gespeichert?**
 

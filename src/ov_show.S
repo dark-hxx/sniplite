@@ -949,7 +949,7 @@ FUNC ov_begin_ex
         mov word ptr OV(OV_LDOWN), 0    /* ldown, rubber */
         mov dword ptr OV(OV_DRAG), DR_NONE
         mov dword ptr OV(OV_TOOL), T_NONE
-        mov dword ptr OV(OV_SIZE_IDX), 1
+        call ov_style_reset
         mov dword ptr OV(OV_COLOR_IDX), 0
         mov byte ptr OV(OV_STYLE_PICK), 0
         mov byte ptr OV(OV_STYLE_SKIP), 0
@@ -1234,7 +1234,10 @@ FUNC finish
         jmp .Lfi_cancel
 .Lfi_notlong:
         cmp ebx, ACT_RECORD
+        je .Lfi_record
+        cmp ebx, ACT_GIF
         jne .Lfi_picture
+.Lfi_record:
         mov rcx, qword ptr OV(OV_HWND)
         xor edx, edx
         API ShowWindow
@@ -1246,7 +1249,12 @@ FUNC finish
         sub r8d, dword ptr OV(OV_SEL + RC_L)
         mov r9d, dword ptr OV(OV_SEL + RC_B)
         sub r9d, dword ptr OV(OV_SEL + RC_T)
+        cmp ebx, ACT_GIF
+        je .Lfi_gif
         call record_begin               /* starts the recording helper (main.c) */
+        jmp .Lfi_cancel
+.Lfi_gif:
+        call record_begin_gif
         jmp .Lfi_cancel
 .Lfi_picture:
         /* gone from the screen first: nothing is painted until the next message */
@@ -2299,8 +2307,8 @@ FUNC begin_draw
         lea rdx, [rip + kColors]
         mov eax, dword ptr [rdx + rax*4]
         mov dword ptr OV(OV_ACT + AN_COLOR), eax
-        mov edx, dword ptr OV(OV_SIZE_IDX)
-        call tool_px
+        mov ecx, dword ptr OV(OV_TOOL)
+        call ov_style_tool_px
         mov dword ptr OV(OV_ACT + AN_SIZE), eax
         lea rcx, OV(OV_ACT)
         call ov_style_begin
@@ -2758,27 +2766,14 @@ FUNC on_button
         jnz .Lob_refresh
         cmp byte ptr OV(OV_TE_ON), 0
         je .Lob_normal
-        lea eax, [rbx - B_SIZE]
-        cmp eax, B_COLOR + 8 - B_SIZE
-        jae .Lob_normal
-        cmp eax, 3                      /* restyle the text being typed */
-        jae .Lob_tecolor
-        mov dword ptr OV(OV_SIZE_IDX), eax
-        mov ecx, T_TEXT
-        mov edx, eax
-        call tool_px
-        mov dword ptr OV(OV_TE_PX), eax
-        API DestroyCaret
-        call text_caret_create
-        jmp .Lob_teshown
-.Lob_tecolor:
         lea eax, [rbx - B_COLOR]
+        cmp eax, 8
+        jae .Lob_normal
         mov dword ptr OV(OV_COLOR_IDX), eax
         movsxd rax, eax
         lea rcx, [rip + kColors]
         mov eax, dword ptr [rcx + rax*4]
         mov dword ptr OV(OV_TE_COLOR), eax
-.Lob_teshown:
         inc dword ptr OV(OV_ACT_VER)
         jmp .Lob_refresh
 .Lob_normal:
@@ -2791,15 +2786,6 @@ FUNC on_button
         call set_tool
         jmp .Lob_refresh
 1:
-        lea eax, [rbx - B_SIZE]
-        cmp eax, 3
-        jae 2f
-        mov dword ptr OV(OV_SIZE_IDX), eax
-        mov ecx, eax
-        mov edx, -1
-        call pick_style
-        jmp .Lob_refresh
-2:
         lea eax, [rbx - B_COLOR]
         cmp eax, 8
         jae 3f
@@ -2833,6 +2819,9 @@ FUNC on_button
 7:
         mov ecx, ACT_OCR
         cmp ebx, B_OCRCOPY
+        je .Lob_finish
+        mov ecx, ACT_GIF
+        cmp ebx, B_GIF
         je .Lob_finish
         mov ecx, ACT_RECORD
         cmp ebx, B_REC

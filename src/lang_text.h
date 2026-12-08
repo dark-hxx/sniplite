@@ -802,6 +802,8 @@ X(SC_OCR, "识别文字", "辨識文字", "Recognize text", "文字を読み取�
   "Reconocer texto")
 X(SC_LONG, "长截图", "長截圖", "Scrolling capture", "スクロールキャプチャ", "스크롤 캡처", "Capture défilante", "Scrollaufnahme",
   "Captura con desplazamiento")
+X(SC_GIF, "录制 GIF", "錄製 GIF", "Record GIF", "GIF 録画", "GIF 녹화", "Enregistrer en GIF",
+  "GIF aufnehmen", "Grabar GIF")
 X(SC_REC, "录屏", "螢幕錄影", "Screen recording", "画面録画", "화면 녹화", "Enregistrement d'écran",
   "Bildschirmaufnahme", "Grabar pantalla")
 X(SC_CANCEL, "退出", "取消", "Cancel", "キャンセル", "취소", "Quitter", "Abbrechen", "Cancelar")
@@ -1006,19 +1008,24 @@ X(TIP_BACK, "置于底层", "移到最下層", "Send to back", "最背面へ移�
   "In den Hintergrund", "Enviar al fondo")
 X(TIP_REC, "录屏  Ctrl+Shift+R", "螢幕錄影  Ctrl+Shift+R", "Record  Ctrl+Shift+R", "画面録画  Ctrl+Shift+R", "화면 녹화  Ctrl+Shift+R",
   "Enregistrer l'écran  Ctrl+Shift+R", "Bildschirm aufnehmen  Ctrl+Shift+R", "Grabar pantalla  Ctrl+Shift+R")
-/* the three sizes */
-X(TIP_SIZE0, "细  (滚轮调节)", "細  (滾輪調整)", "Thin  (wheel to change)", "細い  (ホイールで調整)",
-  "가늘게  (휠로 조절)", "Fin  (molette pour changer)", "Dünn  (Mausrad zum Ändern)", "Fino  (rueda para cambiar)")
-X(TIP_SIZE1, "中  (滚轮调节)", "中  (滾輪調整)", "Medium  (wheel to change)", "普通  (ホイールで調整)",
-  "보통  (휠로 조절)", "Moyen  (molette pour changer)", "Mittel  (Mausrad zum Ändern)",
-  "Medio  (rueda para cambiar)")
-X(TIP_SIZE2, "粗  (滚轮调节)", "粗  (滾輪調整)", "Thick  (wheel to change)", "太い  (ホイールで調整)",
-  "굵게  (휠로 조절)", "Épais  (molette pour changer)", "Dick  (Mausrad zum Ändern)",
-  "Grueso  (rueda para cambiar)")
-/* the magnifier's three sizes: its factors, the same in every language */
-X(TIP_ZOOM2, "×2", "×2", "×2", "×2", "×2", "×2", "×2", "×2")
-X(TIP_ZOOM3, "×3", "×3", "×3", "×3", "×3", "×3", "×3", "×3")
-X(TIP_ZOOM4, "×4", "×4", "×4", "×4", "×4", "×4", "×4", "×4")
+X(TIP_GIF, "录 GIF  Ctrl+Shift+G", "錄製 GIF  Ctrl+Shift+G", "Record GIF  Ctrl+Shift+G", "GIF 録画  Ctrl+Shift+G", "GIF 녹화  Ctrl+Shift+G",
+  "Enregistrer en GIF  Ctrl+Shift+G", "GIF aufnehmen  Ctrl+Shift+G", "Grabar GIF  Ctrl+Shift+G")
+/* size controls: -, indicator, + */
+X(TIP_SIZE0, "减小粗细  (滚轮)", "減小粗細  (滾輪)", "Decrease size  (wheel)", "細くする  (ホイール)",
+  "굵기 줄이기  (휠)", "Réduire la taille  (molette)", "Dünner  (Mausrad)", "Reducir grosor  (rueda)")
+X(TIP_SIZE1, "粗细  (滚轮调节)", "粗細  (滾輪調整)", "Size  (wheel to change)", "太さ  (ホイールで調整)",
+  "굵기  (휠로 조절)", "Taille  (molette pour changer)", "Stärke  (Mausrad zum Ändern)",
+  "Grosor  (rueda para cambiar)")
+X(TIP_SIZE2, "增大粗细  (滚轮)", "增大粗細  (滾輪)", "Increase size  (wheel)", "太くする  (ホイール)",
+  "굵기 키우기  (휠)", "Agrandir la taille  (molette)", "Dicker  (Mausrad)", "Aumentar grosor  (rueda)")
+/* the magnifier's zoom controls: -, indicator, + */
+X(TIP_ZOOM2, "缩小倍率  (滚轮)", "縮小倍率  (滾輪)", "Decrease zoom  (wheel)", "倍率を下げる  (ホイール)",
+  "배율 줄이기  (휠)", "Réduire le zoom  (molette)", "Zoom verringern  (Mausrad)", "Reducir zoom  (rueda)")
+X(TIP_ZOOM3, "放大倍率  (滚轮调节)", "放大倍率  (滾輪調整)", "Zoom  (wheel to change)", "倍率  (ホイールで調整)",
+  "배율  (휠로 조절)", "Zoom  (molette pour changer)", "Zoom  (Mausrad zum Ändern)",
+  "Zoom  (rueda para cambiar)")
+X(TIP_ZOOM4, "增大倍率  (滚轮)", "增大倍率  (滾輪)", "Increase zoom  (wheel)", "倍率を上げる  (ホイール)",
+  "배율 키우기  (휠)", "Augmenter le zoom  (molette)", "Zoom erhöhen  (Mausrad)", "Aumentar zoom  (rueda)")
 /* the eight colors in the order of the swatches */
 X(COLOR_RED, "红色", "紅色", "Red", "赤", "빨강", "Rouge", "Rot", "Rojo")
 X(COLOR_ORANGE, "橙色", "橙色", "Orange", "オレンジ", "주황", "Orange", "Orange", "Naranja")
@@ -1124,18 +1131,9 @@ X(OCR_COPY, "复制", "複製", "Copy", "コピー", "복사", "Copier", "Kopier
 X(OCR_TABLE, "表格", "表格", "Table", "表", "표", "Tableau", "Tabelle", "Tabla")
 
 /* ---- the long screenshot (scroll.c) ---- */
-X(LONG_HINT, "滚动页面，自动拼接", "捲動頁面，自動拼接", "Scroll the page: it is stitched as you go", "ページをスクロールすると自動でつなぎます",
-  "페이지를 스크롤하면 자동으로 이어 붙입니다", "Faites défiler la page : elle est assemblée au fur et à mesure",
-  "Seite scrollen: sie wird laufend zusammengesetzt", "Desplaza la página: se va uniendo sola")
-X(LONG_AUTO, "自动滚动中（点击暂停）", "自動捲動中（點擊暫停）", "Auto-scrolling (click to pause)", "自動スクロール中（クリックで一時停止）",
-  "자동 스크롤 중(클릭하여 일시정지)", "Défilement auto (cliquer pour suspendre)", "Automatisches Scrollen (Klick pausiert)",
-  "Desplazamiento automático (clic para pausar)")
-X(LONG_AUTO_PAUSED, "自动滚动已暂停（点击继续）", "自動捲動已暫停（點擊繼續）", "Paused (click to resume)", "一時停止中（クリックで再開）",
-  "일시정지됨(클릭하여 재개)", "En pause (cliquer pour reprendre)", "Pausiert (Klick setzt fort)", "En pausa (clic para continuar)")
-X(LONG_AUTO_END, "已到底", "已到底", "Bottom reached", "最後まで到達", "끝까지 도달", "Bas de page atteint", "Ende erreicht",
-  "Final de la página")
-X(LONG_AUTO_MANUAL, "请手动滚动", "請手動捲動", "Scroll manually", "手動でスクロールしてください", "직접 스크롤해 주세요",
-  "Faites défiler manuellement", "Bitte manuell scrollen", "Desplaza manualmente")
+X(LONG_HINT, "请手动滚动页面，自动拼接", "請手動捲動頁面，自動拼接", "Scroll the page manually: it stitches as you go", "ページを手動でスクロールすると自動でつなぎます",
+  "페이지를 직접 스크롤하면 자동으로 이어 붙입니다", "Faites défiler la page : elle est assemblée au fur et à mesure",
+  "Seite manuell scrollen: wird laufend zusammengesetzt", "Desplaza la página manualmente: se une sobre la marcha")
 X(LONG_LOST, "滚得太快了，往回滚一点", "捲得太快了，往回捲一點", "Too fast: scroll back a little", "速すぎます。少し戻してください", "너무 빠릅니다. 조금 되돌려 주세요",
   "Trop vite : revenez un peu en arrière", "Zu schnell: ein Stück zurückscrollen",
   "Demasiado rápido: vuelve un poco atrás")

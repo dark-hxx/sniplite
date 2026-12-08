@@ -749,6 +749,7 @@ static const Shortcut kShortcuts[] = {
     {0, S_PM_OCR, L"Ctrl+Shift+C", 0, 0},
     {0, S_SC_LONG, L"Ctrl+L", 0, 0},
     {0, S_SC_SIZE, L"Ctrl+R", 0, 0},
+    {0, S_SC_GIF, L"Ctrl+Shift+G", 0, 0},
     {0, S_SC_REC, L"Ctrl+Shift+R", 0, 0},
     {0, S_SC_UNDO, L"Ctrl+Z", 0, 0},
     {0, S_SC_CANCEL, L"Esc", 0, 0},

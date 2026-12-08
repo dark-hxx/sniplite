@@ -30,8 +30,8 @@
 - **Completo**: capturas, imágenes fijadas, flechas, texto, mosaico, foco, lupa: no falta nada
 - **Medir**: una regla de pantalla mide la distancia, el tamaño y el ángulo entre dos puntos; Mayús ajusta a 0°/45°/90°, Alt mide desde el centro e Intro copia la lectura; la regla de borde mantiene marcas en el borde superior e izquierdo, con una cruz fina que sigue el ratón, un cuadro de coordenadas y una lupa de píxeles al detenerse
 - **Reconocimiento de texto**: lee el texto de una captura, tablas incluidas; un módulo opcional que funciona por completo en tu equipo
-- **Capturas con desplazamiento**: la página se desplaza sola y se va uniendo
-- **Grabación**: selecciona una zona y pulsa Ctrl+Shift+R para grabarla con el puntero en MP4 (H.264, 30 fps); la barra permite pausar; el menú de la bandeja, o un atajo que pongas en la pestaña Atajos de los ajustes, empieza a grabar en cuanto eliges la zona
+- **Capturas con desplazamiento**: desplaza la página manualmente y se va uniendo sobre la marcha
+- **Grabación**: selecciona una zona y pulsa Ctrl+Shift+R para MP4 (H.264) o Ctrl+Shift+G (el botón GIF a la izquierda de Grabar) para GIF, con pausa y reanudación; el menú de la bandeja, o un atajo que pongas en la pestaña Atajos de los ajustes, empieza a grabar en cuanto eliges la zona
 - **Limpio**: sin anuncios, de código abierto, sin archivos de registro, sin recopilar datos
 - **Multilingüe**: 8 idiomas; sigue el de Windows salvo que elijas otro
 
@@ -63,13 +63,14 @@ También hay dos versiones portables, sin instalación: `sniplite_<versión>_por
 | **Clic central** | Fijar la captura en pantalla |
 | **Ctrl+O** | Reconocer el texto de la selección |
 | **Ctrl+Shift+C** | Copiar el texto de la selección |
-| **Ctrl+L** | Captura con desplazamiento: se desplaza sola, clic en el texto de estado para pausar |
+| **Ctrl+L** | Captura con desplazamiento: desplaza manualmente para ir uniendo |
 | **Ctrl+R** | Escribir la posición y el tamaño de la selección, o elegir uno predefinido |
+| **Ctrl+Shift+G** | Grabar la selección como GIF; pulsa el botón de detener o Esc para terminar |
 | **Ctrl+Shift+R** | Grabar la selección como vídeo MP4; pulsa el botón de detener o Esc para terminar |
 | **Botón de pausa** | Pausa o reanuda la grabación; el tiempo en pausa no aparece en el vídeo |
 | **Esc** | Cancelar la captura |
 | **Flechas**, **W A S D** | Mover el cursor o la selección un píxel; con Shift, diez |
-| **Rueda** | Al capturar: elegir una ventana mayor o menor; sobre una imagen fijada: zoom |
+| **Rueda** | Al capturar: elegir una ventana mayor o menor; al anotar: ajustar de forma continua el grosor o tamaño de texto (con límites); sobre una imagen fijada: zoom |
 | **Doble clic** | Cerrar una imagen fijada |
 
 Un clic en la etiqueta de tamaño sobre una selección abre la misma ventana: posición y tamaño en píxeles, como los toma `sniplite capture --rect`, y tamaños predefinidos como 1920 × 1080.
@@ -113,11 +114,11 @@ Pulsa F2 (o ejecuta `sniplite pick`) y aparece un selector de color con lupa sob
 
 **¿Cómo hago una captura larga?**
 
-Selecciona la zona y pulsa Ctrl+L: sniplite desplaza la página y la va uniendo. Haz clic en el texto de estado de la barra para pausar o continuar, o desplázala tú mismo. Una franja junto a la zona muestra el resultado. Enter copia y Esc cancela; también puedes guardarla, fijarla o leer su texto.
+Selecciona la zona, pulsa Ctrl+L y desplaza la página tú mismo: sniplite la va uniendo sobre la marcha. Una franja junto a la zona muestra el resultado. Enter copia y Esc cancela; también puedes guardarla, fijarla o leer su texto.
 
 **¿Cómo grabo la pantalla?**
 
-Selecciona la zona y pulsa Ctrl+Shift+R: aparece una barra pequeña con el tiempo transcurrido, un botón de pausa y otro de detener; pulsa detener o Esc para terminar, y el MP4 se guarda donde van tus capturas, con un aviso. Pulsa pausa (o Espacio cuando la barra tiene el foco) para pausar, y el tiempo en pausa no aparece en el vídeo; el puntero del ratón también se graba. La grabación usa la tarjeta gráfica (duplicación de escritorio DXGI y Media Foundation), requiere Windows 10 u 11 y cubre un monitor a la vez; el contenido protegido por el hardware (algunos reproductores, vídeo DRM) sale en negro. La barra de grabación no aparece en el vídeo.
+Selecciona la zona y pulsa Ctrl+Shift+R (o el botón Grabar) para MP4, o Ctrl+Shift+G (el botón GIF a su izquierda) para GIF: aparece una barra con el mismo estilo que la de captura, con ajustes de formato, FPS, audio, cursor, cuenta atrás e inicio; durante la grabación muestra el tiempo transcurrido, pausa y detener. Pulsa detener o Esc para terminar, y el archivo se guarda en la carpeta configurada, con un aviso. Pulsa pausa (o Ctrl+Shift+P) para pausar, y el tiempo en pausa no aparece en el vídeo; el puntero del ratón también se graba. La grabación usa la tarjeta gráfica (duplicación de escritorio DXGI y Media Foundation), requiere Windows 10 u 11 y cubre un monitor a la vez; el contenido protegido por el hardware (algunos reproductores, vídeo DRM) sale en negro. La barra de grabación no aparece en el vídeo.
 
 **¿Dónde se guardan las capturas?**
 

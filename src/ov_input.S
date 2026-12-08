@@ -67,6 +67,7 @@
 #define K_A 0x41                        /* = 'A' */
 #define K_C 0x43                        /* = 'C' */
 #define K_D 0x44                        /* = 'D' */
+#define K_G 0x47                        /* = 'G' */
 #define K_L 0x4C                        /* = 'L' */
 #define K_O 0x4F                        /* = 'O' */
 #define K_R 0x52                        /* = 'R' */
@@ -706,8 +707,7 @@ FUNC on_lbutton_down
         mov eax, dword ptr [rcx + rax*4]
         mov dword ptr [rsp + LD_A + AN_COLOR], eax
         mov ecx, T_NUMBER
-        mov edx, dword ptr [rip + O + OV_SIZE_IDX]
-        call tool_px
+        call ov_style_tool_px
         mov dword ptr [rsp + LD_A + AN_SIZE], eax
         call next_number
         mov dword ptr [rsp + LD_A + AN_NUM], eax
@@ -1059,66 +1059,8 @@ FUNC on_wheel
         call snap_remember              /* the choice stays when the elements arrive */
         jmp .Lwh_refresh
 .Lwh_edit:
-        cmp byte ptr [rip + O + OV_TE_ON], 0
-        je .Lwh_pick
-        mov ecx, T_TEXT                 /* the text being typed: from the size nearest its own */
-        xor edx, edx
-        call tool_px
-        sub eax, dword ptr [rip + O + OV_TE_PX]
-        ABS32 esi, eax                  /* best distance */
-        xor edi, edi                    /* its index */
-        mov ecx, T_TEXT
-        mov edx, 1
-        call tool_px
-        sub eax, dword ptr [rip + O + OV_TE_PX]
-        ABS32 ecx, eax
-        cmp ecx, esi
-        jge 1f
-        mov esi, ecx
-        mov edi, 1
-1:      mov ecx, T_TEXT
-        mov edx, 2
-        call tool_px
-        sub eax, dword ptr [rip + O + OV_TE_PX]
-        ABS32 ecx, eax
-        cmp ecx, esi
-        jge 1f
-        mov edi, 2
-1:      add edi, ebx
-        mov eax, 2
-        CLAMP0 edx, edi, eax, ecx
-        mov dword ptr [rip + O + OV_SIZE_IDX], edx
-        mov ecx, T_TEXT
-        call tool_px
-        mov dword ptr [rip + O + OV_TE_PX], eax
-        API DestroyCaret
-        call text_caret_create
-        inc dword ptr [rip + O + OV_ACT_VER]
-        jmp .Lwh_refresh
-.Lwh_pick:
-        call prop_tool
-        cmp eax, T_SPOT                 /* a spotlight has no size, picked or as the tool */
-        je .Lwh_refresh
-        cmp dword ptr [rip + O + OV_PICK], 0
-        jl .Lwh_tool
-        cmp dword ptr [rip + O + OV_DRAG], DR_NONE
-        jne .Lwh_tool
-        call prop_size_idx              /* the selected annotation */
-        add eax, ebx
-        mov edx, 2
-        CLAMP0 ecx, eax, edx, r8d
-        mov dword ptr [rip + O + OV_SIZE_IDX], ecx
-        mov edx, -1
-        call pick_style
-        jmp .Lwh_refresh
-.Lwh_tool:
-        cmp dword ptr [rip + O + OV_TOOL], T_NONE
-        je .Lwh_refresh
-        mov eax, dword ptr [rip + O + OV_SIZE_IDX]
-        add eax, ebx
-        mov edx, 2
-        CLAMP0 ecx, eax, edx, r8d
-        mov dword ptr [rip + O + OV_SIZE_IDX], ecx
+        mov ecx, ebx
+        call ov_style_wheel
 .Lwh_refresh:
         add rsp, 32
         pop rdi
@@ -1373,6 +1315,8 @@ FUNC on_key
         je .Lky_redo
         cmp ebx, K_A
         je .Lky_all
+        cmp ebx, K_G
+        je .Lky_gif
         cmp ebx, K_R
         je .Lky_size
         lea eax, [rbx - K_1]            /* Ctrl+1..9: the tools */
@@ -1444,6 +1388,11 @@ FUNC on_key
         jmp .Lky_finish
 .Lky_rec:
         mov ecx, ACT_RECORD
+        jmp .Lky_finish
+.Lky_gif:
+        test r12d, r12d                 /* Ctrl+Shift+G: record as GIF */
+        jz .Lky_ret
+        mov ecx, ACT_GIF
         jmp .Lky_finish
 .Lky_ocr:
         call ocr_panel                  /* the text panel, shown or hidden */

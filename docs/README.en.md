@@ -30,8 +30,8 @@
 - **Complete**: screenshots, pins, arrows, text, mosaic, spotlight, magnifier: it is all there
 - **Measure**: a screen ruler measures the distance, size and angle between two points; Shift snaps to 0°/45°/90°, Alt measures from the centre, Enter copies the readout; an edge ruler keeps ticks along the top and left edges, and a crosshair follows the mouse with a coordinate box when it stops and a pixel loupe — the two run and switch independently in the tray menu
 - **Text recognition**: read the text in a capture, tables included; an optional module that runs entirely on your computer
-- **Long screenshots**: the page is scrolled for you and stitched together as it goes
-- **Record**: select an area and press Ctrl+Shift+R to record it with the pointer into an MP4 (H.264, 30 fps); pause from the bar; the tray menu, or a hotkey you set on the Hotkeys page of Settings, starts a recording straight after you pick the area
+- **Long screenshots**: scroll the page manually and it is stitched together as you go
+- **Record**: select an area and press Ctrl+Shift+R for MP4 (H.264) or Ctrl+Shift+G (the GIF button to the left of Record) for GIF, with pause/resume support; the tray menu, or a hotkey you set on the Hotkeys page of Settings, starts a recording straight after you pick the area
 - **Clean**: no ads, open source, no logs, no data collected
 - **Multilingual**: 8 languages, following Windows unless you pick one
 
@@ -63,13 +63,14 @@ There are two portable versions too, with nothing to install: `sniplite_<version
 | **Middle click** | Pin the capture to the screen |
 | **Ctrl+O** | Recognize the text of the selection |
 | **Ctrl+Shift+C** | Copy the text of the selection |
-| **Ctrl+L** | Long screenshot: scrolls automatically, click the status text to pause |
+| **Ctrl+L** | Long screenshot: scroll the page manually to stitch |
 | **Ctrl+R** | Type in the selection's position and size, or pick a preset |
+| **Ctrl+Shift+G** | Record the selection as a GIF; click the stop button or press Esc to finish |
 | **Ctrl+Shift+R** | Record the selection as an MP4 video; click the stop button or press Esc to finish |
 | **Pause button** | Pause or resume the recording; the paused time is left out of the video |
 | **Esc** | Cancel the capture |
 | **Arrow keys**, **W A S D** | Move the cursor or the selection by one pixel; with Shift, by ten |
-| **Wheel** | Capturing: pick a bigger or smaller window; on a pin: zoom |
+| **Wheel** | Capturing: pick a bigger or smaller window; annotating: adjust stroke/text size continuously (within bounds); on a pin: zoom |
 | **Double-click** | Close a pin |
 
 A click on the size label above a selection opens the same box: the position and size in pixels, as `sniplite capture --rect` takes them, and presets such as 1920 × 1080.
@@ -111,11 +112,11 @@ Select an area and click the text button (Ctrl+O): the text appears in a panel b
 
 **How do I take a long screenshot?**
 
-Select the area and press Ctrl+L: sniplite scrolls the page for you and stitches it as it goes. Click the status text on the bar to pause or resume, or scroll the page yourself. A strip beside the area shows the result so far. Enter copies it and Esc cancels; you can also save it, pin it or read its text.
+Select the area, press Ctrl+L, and scroll the page yourself: sniplite stitches it together as you go. A strip beside the area shows the result so far. Enter copies it and Esc cancels; you can also save it, pin it or read its text.
 
 **How do I record the screen?**
 
-Select the area and press Ctrl+Shift+R: a small bar appears with the elapsed time, a pause button and a stop button; click stop or press Esc to finish, and the MP4 is saved to the recording location, with a notice. Settings → Capture has a separate **Recording save location** (leave it empty to use the default save location); the folder is created when it is gone. Click pause (or press Space while the bar has focus) to pause, and the paused time is left out of the video; the mouse pointer is recorded too. Recording uses the graphics card (DXGI Desktop Duplication and Media Foundation), needs Windows 10 or 11 and covers one monitor at a time; content protected by the hardware (some players, DRM video) shows as black. The recording bar is kept out of the video.
+Select the area and press Ctrl+Shift+R (or the Record button) for MP4, or Ctrl+Shift+G (the GIF button to its left) for GIF: a bar styled to match the screenshot toolbar appears with format, FPS, audio, cursor, countdown and start controls; while recording, it shows elapsed time, pause and stop buttons. Click stop or press Esc to finish, and the file is saved to the recording location, with a notice. Settings → Capture has a separate **Recording save location** (leave it empty to use the default save location); the folder is created when it is gone. Click pause (or press Ctrl+Shift+P) to pause, and the paused time is left out of the video; the mouse pointer is recorded too. Recording uses the graphics card (DXGI Desktop Duplication and Media Foundation), needs Windows 10 or 11 and covers one monitor at a time; content protected by the hardware (some players, DRM video) shows as black. The recording bar is kept out of the video.
 
 **How do I pick a color?**
 

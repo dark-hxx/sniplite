@@ -4,6 +4,7 @@
 #include "shot.h"
 #include "lang.h"
 #include <commdlg.h>
+#include <math.h>
 #include <xmmintrin.h>
 
 extern unsigned char O[OV_BYTES];
@@ -13,7 +14,25 @@ extern bool anno_copy(OvAnno *dst, const OvAnno *src);
 extern bool op_push(int kind, int index, OvAnno *old);
 extern int prop_tool(void);
 extern void pick_style(int size_idx, int color_idx);
+extern void text_caret_create(void);
+extern void draw_text_in(const RECT *B, const RECT *r, const WCHAR *t, uint32_t color);
 
+typedef struct {
+    int min, max, def, step;
+} SizeSpec;
+
+enum { SZ_STROKE, SZ_MARKER, SZ_MOSAIC, SZ_TEXT, SZ_NUMBER, SZ_LENS, SZ_COUNT };
+
+static const SizeSpec kSizeSpec[SZ_COUNT] = {
+    [SZ_STROKE] = {1, 30, 4, 1},
+    [SZ_MARKER] = {4, 60, 16, 2},
+    [SZ_MOSAIC] = {3, 40, 10, 1},
+    [SZ_TEXT]   = {10, 72, 24, 2},
+    [SZ_NUMBER] = {8, 32, 13, 1},
+    [SZ_LENS]   = {2, 6, 3, 1},
+};
+
+static int tool_size[SZ_COUNT] = {4, 16, 10, 24, 13, 3};
 static unsigned color_revision;
 static COLORREF custom_colors[16];
 
@@ -22,12 +41,125 @@ static void put_int(int at, int v) { memcpy(O + at, &v, sizeof v); }
 static HWND owner(void) { HWND h; memcpy(&h, O + OV_HWND, sizeof h); return h; }
 static int floor_int(float x) { int n = (int)x; return n - (n > x); }
 
+static float ov_scale(void)
+{
+    float s;
+    memcpy(&s, O + OV_S, sizeof s);
+    return s > 0.f ? s : 1.f;
+}
+
+static int size_cat(int tool)
+{
+    switch (tool) {
+    case T_MARKER: return SZ_MARKER;
+    case T_MOSAIC: return SZ_MOSAIC;
+    case T_TEXT:   return SZ_TEXT;
+    case T_NUMBER: return SZ_NUMBER;
+    case T_LENS:   return SZ_LENS;
+    case T_RECT:
+    case T_ELLIPSE:
+    case T_LINE:
+    case T_ARROW:
+    case T_PEN:    return SZ_STROKE;
+    default:       return -1;
+    }
+}
+
+void ov_style_reset(void)
+{
+    for (int i = 0; i < SZ_COUNT; ++i)
+        tool_size[i] = kSizeSpec[i].def;
+}
+
+int ov_style_tool_px(int tool)
+{
+    int cat = size_cat(tool);
+    if (cat < 0) return 0;
+    if (tool == T_LENS) return tool_size[SZ_LENS];
+    return MAXI(1, (int)lroundf((float)tool_size[cat] * ov_scale()));
+}
+
 static OvAnno *picked(void)
 {
     int index = get_int(OV_PICK);
     OvAnno *ann;
     memcpy(&ann, O + OV_ANN, sizeof ann);
     return index >= 0 && index < get_int(OV_NANN) ? ann + index : NULL;
+}
+
+int ov_style_prop_size(void)
+{
+    if (O[OV_TE_ON]) {
+        const SizeSpec *sp = &kSizeSpec[SZ_TEXT];
+        return CLAMPI((int)lroundf((float)get_int(OV_TE_PX) / ov_scale()), sp->min, sp->max);
+    }
+    const OvAnno *a = picked();
+    if (a) {
+        int cat = size_cat(a->tool);
+        if (cat < 0) return 0;
+        const SizeSpec *sp = &kSizeSpec[cat];
+        if (a->tool == T_LENS) return CLAMPI(a->size, sp->min, sp->max);
+        return CLAMPI((int)lroundf((float)a->size / ov_scale()), sp->min, sp->max);
+    }
+    int cat = size_cat(get_int(OV_TOOL));
+    return cat >= 0 ? tool_size[cat] : 0;
+}
+
+void ov_style_wheel(int dir)
+{
+    int step_dir = dir > 0 ? 1 : -1;
+    if (O[OV_TE_ON]) {
+        const SizeSpec *sp = &kSizeSpec[SZ_TEXT];
+        float s = ov_scale();
+        int cur = CLAMPI((int)lroundf((float)get_int(OV_TE_PX) / s), sp->min, sp->max);
+        int v = CLAMPI(cur + step_dir * sp->step, sp->min, sp->max);
+        tool_size[SZ_TEXT] = v;
+        int px = MAXI(1, (int)lroundf((float)v * s));
+        if (px != get_int(OV_TE_PX)) {
+            put_int(OV_TE_PX, px);
+            DestroyCaret();
+            text_caret_create();
+            put_int(OV_ACT_VER, get_int(OV_ACT_VER) + 1);
+        }
+        return;
+    }
+    int tool = prop_tool();
+    int cat = size_cat(tool);
+    if (cat < 0) return;
+    const SizeSpec *sp = &kSizeSpec[cat];
+    float s = ov_scale();
+    OvAnno *a = picked();
+    if (a && get_int(OV_DRAG) == DR_NONE) {
+        int cur = (tool == T_LENS) ? CLAMPI(a->size, sp->min, sp->max)
+                                   : CLAMPI((int)lroundf((float)a->size / s), sp->min, sp->max);
+        int v = CLAMPI(cur + step_dir * sp->step, sp->min, sp->max);
+        tool_size[cat] = v;
+        int px = (tool == T_LENS) ? v : MAXI(1, (int)lroundf((float)v * s));
+        if (px != a->size) {
+            OvAnno old = {0};
+            if (!anno_copy(&old, a) || !op_push(OP_EDIT, get_int(OV_PICK), &old)) return;
+            a->size = px;
+            put_int(OV_ACT_VER, get_int(OV_ACT_VER) + 1);
+        }
+    } else {
+        int v = CLAMPI(tool_size[cat] + step_dir * sp->step, sp->min, sp->max);
+        tool_size[cat] = v;
+        if (get_int(OV_DRAG) == DR_DRAW && O[OV_HAS_ACT]) {
+            OvAnno *act = (OvAnno *)(O + OV_ACT);
+            act->size = ov_style_tool_px(act->tool);
+            put_int(OV_ACT_VER, get_int(OV_ACT_VER) + 1);
+        }
+    }
+}
+
+bool ov_style_disabled(int id)
+{
+    if (id != B_SIZE && id != B_SIZE + 2) return false;
+    int cat = size_cat(O[OV_TE_ON] ? T_TEXT : prop_tool());
+    if (cat < 0) return true;
+    const SizeSpec *sp = &kSizeSpec[cat];
+    int sz = ov_style_prop_size();
+    return id == B_SIZE ? sz <= sp->min : sz >= sp->max;
 }
 
 static bool is_shape(const OvAnno *a) { return a && (a->tool == T_RECT || a->tool == T_ELLIPSE); }
@@ -65,6 +197,16 @@ static void apply_color(uint32_t color)
 
 bool ov_style_command(int id)
 {
+    if (id == B_SIZE) {
+        ov_style_wheel(-1);
+        return true;
+    }
+    if (id == B_SIZE + 1)
+        return true;
+    if (id == B_SIZE + 2) {
+        ov_style_wheel(1);
+        return true;
+    }
     if (id == B_CUSTOM) {
         HMODULE dll = LoadLibraryW(L"comdlg32.dll");
         if (!dll) return true;
@@ -120,9 +262,12 @@ void ov_style_sample(POINT p)
 
 uint64_t ov_style_key(void)
 {
-    /* Bits 0..38 belong to place_toolbar. High bits track style changes too. */
+    /* Bits 0..38 belong to place_toolbar. High bits track style and size changes too. */
+    uint32_t ch = (color_revision * 2654435761u) ^ current_color();
+    uint32_t color_tag = (ch ^ (ch >> 16)) & 0xFFFFu;
+    uint32_t sz = (uint32_t)ov_style_prop_size() & 0x7Fu;
     return ((uint64_t)(fill_style() != 0) << 39) | ((uint64_t)(O[OV_STYLE_PICK] != 0) << 40) |
-           ((uint64_t)(color_revision & 0xFFFF) << 41);
+           ((uint64_t)color_tag << 41) | ((uint64_t)sz << 57);
 }
 
 bool ov_style_active(int id)
@@ -143,8 +288,44 @@ const WCHAR *ov_style_tip(int id)
     }
 }
 
-bool ov_style_button(const Surf *s, int id, const RECT *button)
+bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band)
 {
+    if (id >= B_SIZE && id <= B_SIZE + 2) {
+        float sc = ov_scale();
+        if (id == B_SIZE || id == B_SIZE + 2) {
+            float cx = (button->left + button->right) * 0.5f;
+            float cy = (button->top + button->bottom) * 0.5f;
+            float arm = (button->right - button->left) * 0.17f;
+            float w = 1.5f * sc;
+            if (w < 1.5f) w = 1.5f;
+            uint32_t fg = ui_pal[ov_style_disabled(id) ? P_ICON_OFF : P_ICON];
+            d_line(s, cx - arm, cy, cx + arm, cy, w, fg, 255);
+            if (id == B_SIZE + 2)
+                d_line(s, cx, cy - arm, cx, cy + arm, w, fg, 255);
+            return true;
+        }
+        int tool = O[OV_TE_ON] ? T_TEXT : prop_tool();
+        int cat = size_cat(tool);
+        int sz = ov_style_prop_size();
+        if (cat < 0 || sz <= 0)
+            return true;
+        const SizeSpec *sp = &kSizeSpec[cat];
+        int cell = button->bottom - button->top;
+        float t = sp->max > sp->min ? (float)(sz - sp->min) / (float)(sp->max - sp->min) : 0.5f;
+        t = t < 0.f ? 0.f : t > 1.f ? 1.f : t;
+        float r = (2.0f + t * 7.5f) * sc;
+        uint32_t dc = (tool == T_MOSAIC) ? ui_pal[P_ICON] : current_color();
+        if (dc == ui_pal[P_HIDE])
+            dc = ui_pal[P_SHOWN];
+        d_disc(s, (float)button->left + cell * 0.5f, (button->top + button->bottom) * 0.5f, r, dc, 255);
+        int pad = (int)lroundf(2.f * sc);
+        RECT tr = {button->left + cell - pad, button->top, button->right - pad, button->bottom};
+        WCHAR txt[16];
+        wsprintfW(txt, tool == T_LENS ? L"\x00D7%d" : L"%d", sz);
+        draw_text_in(band, &tr, txt, ui_pal[P_ICON]);
+        GdiFlush();
+        return true;
+    }
     if (id != B_SAMPLE && id != B_CUSTOM && id != B_FILL && id != B_FILL + 1) return false;
     RECT r = *button;
     int pad = MAXI(3, (r.right - r.left) / 4);

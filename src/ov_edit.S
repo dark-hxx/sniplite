@@ -1667,9 +1667,9 @@ FUNC text_begin
         mov dword ptr OV(OV_TE_EDIT1), eax
         mov dword ptr OV(OV_TE_LEN), eax
         mov dword ptr OV(OV_TE_CARET), eax      /* the caret and the anchor */
-        movsxd rax, dword ptr OV(OV_SIZE_IDX)
-        lea rdx, [rip + kFont]
-        TOOLPX ecx, [rdx+rax*4], xmm0, xmm1     /* tool_px(T_TEXT, size_idx) */
+        mov ecx, T_TEXT
+        call ov_style_tool_px
+        mov ecx, eax
         mov dword ptr OV(OV_TE_PX), ecx
         movsxd rax, dword ptr OV(OV_COLOR_IDX)
         lea rdx, [rip + kColors]

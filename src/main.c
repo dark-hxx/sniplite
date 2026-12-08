@@ -1663,6 +1663,7 @@ static bool from_startup(void)
  * window thread, so that the settings are read where they are changed. */
 typedef struct {
     int x, y, w, h;
+    int format;
     POINT at;
     WCHAR name[NAME_CAP];
     WCHAR dir[MAX_PATH];
@@ -1707,7 +1708,8 @@ static DWORD WINAPI rec_start_thread(void *arg)
     WCHAR exe[MAX_PATH], path[2 * MAX_PATH] = L"", cmd[1024];
     bool ok = rec_path(rs, path, COUNTOF(path)) && GetModuleFileNameW(NULL, exe, COUNTOF(exe)) > 0;
     if (ok) {
-        wsprintfW(cmd, L"\"%s\" --record %d %d %d %d \"%s\"", exe, rs->x, rs->y, rs->w, rs->h, path);
+        wsprintfW(cmd, L"\"%s\" --record %d %d %d %d \"%s\" %s", exe, rs->x, rs->y, rs->w, rs->h, path,
+                  rs->format == REC_FMT_GIF ? L"gif" : L"mp4");
         SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
         HANDLE rd = NULL, wr = NULL;
         bool has_pipe = CreatePipe(&rd, &wr, &sa, 0) != 0;
@@ -1770,7 +1772,7 @@ static DWORD WINAPI rec_start_thread(void *arg)
 }
 
 /* Called by the capture overlay (ov_show.S) with the selection in screen coordinates. */
-void record_begin(int x, int y, int w, int h)
+static void record_start(int x, int y, int w, int h, int format)
 {
     POINT at = {x + w / 2, y + h / 2};
     if (w < 2 || h < 2)
@@ -1786,6 +1788,7 @@ void record_begin(int x, int y, int w, int h)
         return;
     }
     rs->x = x, rs->y = y, rs->w = w, rs->h = h;
+    rs->format = format;
     rs->at = at;
     file_name(rs->name, at);
     lstrcpynW(rs->dir, D.cfg.rec_dir[0] ? D.cfg.rec_dir : D.cfg.save_dir, COUNTOF(rs->dir));
@@ -1798,6 +1801,10 @@ void record_begin(int x, int y, int w, int h)
     InterlockedExchange(&g_rec_busy, 0);
     notice_corner(T(REC_FAILED), L"", at, 4000);
 }
+
+void record_begin(int x, int y, int w, int h) { record_start(x, y, w, h, REC_FMT_MP4); }
+
+void record_begin_gif(int x, int y, int w, int h) { record_start(x, y, w, h, REC_FMT_GIF); }
 
 /* ---- leaving a capture ---------------------------------------------------------------------- */
 
