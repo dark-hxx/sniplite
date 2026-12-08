@@ -126,7 +126,7 @@
 .Lpass_bits:
         .byte D_ANNOS | D_FIX_UI                                        /* PASS_UI */
         .byte D_PICK                                                    /* PASS_TOP */
-        .byte D_ANNOS | D_FRAME | D_PICK | D_LABEL | D_FIX_ALL          /* PASS_LABEL */
+        .byte D_LABEL                                                   /* PASS_LABEL */
         .byte D_ANNOS | D_FRAME | D_PICK | D_LABEL | D_PANEL | D_FIX_ALL /* PASS_MAG */
         .byte D_PANEL | D_FIX_ALL                                       /* PASS_BAR */
         .byte D_PANEL | D_FIX_ALL                                       /* PASS_TIP */
@@ -2928,7 +2928,9 @@ SFUNC ovp_sync
         jne .Lsy_draw
         cmp r13d, 2
         jae .Lsy_opaque
-        /* the label and the magnifier show what lies beneath: anywhere else they differ */
+        test r13d, r13d                         /* the label is premultiplied: moving it needs no redraw */
+        jz .Lsy_label
+        /* the magnifier shows what lies beneath: anywhere else it differs */
         REQ([r15], [rsi])
         jne .Lsy_draw
         REQ([rbx+VIS_BRIGHT], [r12+SH_VIS+VIS_BRIGHT])
@@ -2942,8 +2944,8 @@ SFUNC ovp_sync
         mov eax, dword ptr Ov(OV_PHASE)
         cmp eax, dword ptr [r12 + SH_PHASE]
         jne .Lsy_draw
-        test r13d, r13d
-        jnz 7f
+        jmp 7f
+.Lsy_label:
         lea rcx, [rbx + VIS_LABEL_TEXT]         /* the label's text */
         lea rdx, [r12 + SH_VIS + VIS_LABEL_TEXT]
         mov r8d, 80
@@ -3520,6 +3522,65 @@ FUNC alpha_fix
         ret
 ENDF
 
+/* void label_alpha_fix(const Surf *s, RECT R): turn black+GDI text pixels into
+ * premultiplied BGRA with base alpha 185 (so a = 185 + round(70 * max(R,G,B) / 255)). */
+SFUNC label_alpha_fix
+        PUSHREG rbx
+        PUSHREG rsi
+        PUSHREG rdi
+        PUSHREG r12
+        ALLOC 56                                /* [rsp + 32]: R within the clip */
+        ENDPROLOG
+        mov rbx, rcx
+        lea rcx, [rsp + 32]
+        lea r8, [rbx + SURF_CL]
+        call ovp_isect
+        JEMPTY(rsp + 32, 3f)
+        mov ecx, dword ptr [rsp + 32 + RC_L]
+        mov r8d, dword ptr [rsp + 32 + RC_T]
+        SURF_AT r12, rbx, ecx, r8d
+        movsxd rsi, dword ptr [rbx + SURF_STRIDE]
+        shl rsi, 2
+        mov edi, dword ptr [rsp + 32 + RC_B]
+        sub edi, r8d
+        mov r11d, dword ptr [rsp + 32 + RC_R]
+        sub r11d, dword ptr [rsp + 32 + RC_L]
+1:      xor r9d, r9d
+2:      mov eax, dword ptr [r12 + r9*4]
+        movzx ecx, al
+        movzx edx, ah
+        cmp ecx, edx
+        cmovl ecx, edx
+        mov edx, eax
+        shr edx, 16
+        movzx edx, dl
+        cmp ecx, edx
+        cmovl ecx, edx
+        imul ecx, ecx, 70
+        add ecx, 128
+        mov edx, ecx
+        shr edx, 8
+        add ecx, edx
+        shr ecx, 8
+        add ecx, 185
+        shl ecx, 24
+        and eax, 0x00FFFFFF
+        or eax, ecx
+        mov dword ptr [r12 + r9*4], eax
+        inc r9d
+        cmp r9d, r11d
+        jb 2b
+        add r12, rsi
+        dec edi
+        jnz 1b
+3:      add rsp, 56
+        pop r12
+        pop rdi
+        pop rsi
+        pop rbx
+        ret
+ENDF
+
 /* void compose_gdi(const Surf *s, RECT B): the screenshot dimmed outside the bright
  * area, the canvas inside it. Runs on several threads at once (paint_worker). */
 #define CG_B 32
@@ -3809,19 +3870,17 @@ SFUNC compose_under
         jmp compose_base
 ENDF
 
-/* composition mode, by pass: the UI layer's own picture; under the label and the
- * magnifier (they may be translucent) the GDI picture, so they look the same (they
- * are made opaque after drawing); nothing under the rest, which is opaque */
+/* composition mode, by pass: the UI layer's own picture; under the magnifier (it
+ * may be translucent) the GDI picture, so it looks the same (it is made opaque
+ * after drawing); nothing under the rest, including the premultiplied label */
 SFUNC compose_pass
         ENDPROLOG
         movzx eax, byte ptr [rip + .Lpass]
         test eax, eax                           /* PASS_UI */
         jz compose_dc
-        cmp eax, PASS_LABEL
-        je 1f
         cmp eax, PASS_MAG
         jne zero_rect
-1:      cmp byte ptr Ov(OV_PIXELS), 0
+        cmp byte ptr Ov(OV_PIXELS), 0
         jne compose_gdi
         jmp zero_rect
 ENDF
@@ -4183,7 +4242,21 @@ FUNC draw_label
         call touches
         test eax, eax
         jz 1f
-        RCOPY([rsp+32], [rsi+VIS_LABEL])
+        cmp byte ptr Ov(OV_DC), 0
+        je 2f
+        cmp byte ptr [rip + .Lpass], PASS_LABEL
+        jne 2f
+        mov rcx, rdi
+        lea rdx, [rsi + VIS_LABEL]
+        lea r8, [rsi + VIS_LABEL_TEXT]
+        mov r9d, 0xFFFFFF
+        call draw_text_in
+        API GdiFlush
+        mov rcx, rbx
+        lea rdx, [rsi + VIS_LABEL]
+        call label_alpha_fix
+        jmp 1f
+2:      RCOPY([rsp+32], [rsi+VIS_LABEL])
         mov rcx, rbx
         lea rdx, [rsp + 32]
         xor r8d, r8d
@@ -5318,12 +5391,6 @@ SFUNC op_extra
         mov rbx, rcx
         mov rsi, rdx
         lea rcx, [rsp + 32]
-        mov rdx, rbx
-        lea r8, Ov(OV_VIS + VIS_LABEL)
-        call ovp_isect
-        JEMPTY(rsp + 32, 1f)
-        mov byte ptr [rip + .Lsh + SH_DIRTY], 1
-1:      lea rcx, [rsp + 32]
         mov rdx, rbx
         lea r8, Ov(OV_VIS + VIS_MAG)
         call ovp_isect

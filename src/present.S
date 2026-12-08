@@ -1063,6 +1063,7 @@ ENDF
 
 /* bool pr_part_begin(int k, RECT r, RECT sub): ecx = k, rdx = &r, r8 = &sub. Then
  * pr_ui_rows and pr_ui_end as for the UI layer. */
+#define PP_NEW 40
 #define PP_LOCAL 48                     /* RECT: sub in the surface */
 FUNC pr_part_begin
         PUSHREG rbx
@@ -1074,6 +1075,7 @@ FUNC pr_part_begin
         ENDPROLOG
         lea rbx, [rip + g_pr]
         xor eax, eax
+        mov byte ptr [rsp + PP_NEW], al
         mov qword ptr [rbx + P_UITEX], rax
         mov qword ptr [rbx + P_CUR], rax
         cmp qword ptr [rbx + P_DC], 0
@@ -1104,14 +1106,21 @@ FUNC pr_part_begin
         jle .Lpp_false                  /* h */
         cmp qword ptr [rbx + rsi*8 + P_PARTS], 0
         je .Lpp_new
+        cmp esi, PART_LABEL
+        je 10f
         cmp dword ptr [rbx + rsi*4 + P_PARTW], eax
         jne 1f
         cmp dword ptr [rbx + rsi*4 + P_PARTH], ecx
         je .Lpp_local
+        jmp 1f
+10:     cmp eax, dword ptr [rbx + rsi*4 + P_PARTW]
+        jg 1f
+        cmp ecx, dword ptr [rbx + rsi*4 + P_PARTH]
+        jle .Lpp_local
 1:      lea rcx, [rbx + rsi*8 + P_PARTS]
         call rel
         cmp esi, PART_HANDLE
-        jne .Lpp_new
+        jne 4f
         xor r13d, r13d                  /* the handles show the old surface: hidden until pr_handles */
 2:      movzx eax, byte ptr [rbx + P_HANDON]
         bt eax, r13d
@@ -1123,22 +1132,35 @@ FUNC pr_part_begin
         cmp r13d, 8
         jb 2b
         mov byte ptr [rbx + P_HANDON], 0
+        jmp .Lpp_new
+4:      movzx eax, byte ptr [rbx + P_PARTON]
+        btr eax, esi
+        mov byte ptr [rbx + P_PARTON], al
 .Lpp_new:
         mov ecx, dword ptr [rdi + RC_R]
         sub ecx, dword ptr [rdi + RC_L]
         mov edx, dword ptr [rdi + RC_B]
         sub edx, dword ptr [rdi + RC_T]
+        cmp esi, PART_LABEL
+        jne 11f
+        add ecx, 63                     /* label capacity: 64x32 steps (min 192x48) avoids */
+        and ecx, -64                    /* recreating the surface as digits change during resize */
+        mov eax, 192
+        cmp ecx, eax
+        cmovl ecx, eax
+        add edx, 31
+        and edx, -32
+        mov eax, 48
+        cmp edx, eax
+        cmovl edx, eax
+11:     mov dword ptr [rbx + rsi*4 + P_PARTW], ecx
+        mov dword ptr [rbx + rsi*4 + P_PARTH], edx
         mov r8d, K_ALPHA_PREMULTIPLIED
         call new_surface
         mov qword ptr [rbx + rsi*8 + P_PARTS], rax
         test rax, rax
         jz .Lpp_false
-        mov eax, dword ptr [rdi + RC_R]
-        sub eax, dword ptr [rdi + RC_L]
-        mov dword ptr [rbx + rsi*4 + P_PARTW], eax
-        mov eax, dword ptr [rdi + RC_B]
-        sub eax, dword ptr [rdi + RC_T]
-        mov dword ptr [rbx + rsi*4 + P_PARTH], eax
+        mov byte ptr [rsp + PP_NEW], 1
 .Lpp_local:
         mov r13, qword ptr [rbx + rsi*8 + P_PARTS]
         mov eax, dword ptr [rdi + RC_L]
@@ -1152,6 +1174,9 @@ FUNC pr_part_begin
         jz .Lpp_false
         mov rcx, r13
         lea rdx, [rsp + PP_LOCAL]
+        xor eax, eax
+        cmp byte ptr [rsp + PP_NEW], 0
+        cmovne rdx, rax                 /* first BeginDraw on a new surface takes NULL */
         lea r8, [rip + iid_texture2d_p]
         lea r9, [rbx + P_UITEX]
         lea rax, [rbx + P_UIOFF]
@@ -1166,6 +1191,10 @@ FUNC pr_part_begin
         jmp .Lpp_ret
 .Lpp_failed:
         mov qword ptr [rbx + P_UITEX], 0
+        cmp byte ptr [rsp + PP_NEW], 0
+        je .Lpp_false
+        lea rcx, [rbx + rsi*8 + P_PARTS]
+        call rel
 .Lpp_false:
         xor eax, eax
 .Lpp_ret:
@@ -1179,11 +1208,15 @@ FUNC pr_part_begin
 ENDF
 
 /* void pr_part_at(int k, RECT r): ecx = k, rdx = &r; panel k there, or hidden */
+#define PA_CLIP 32                      /* D2D_RECT_F (16 B) */
+#define PA_TOP 48
+#define PA_W 52
+#define PA_H 56
 FUNC pr_part_at
         PUSHREG rbx
         PUSHREG rsi
         PUSHREG rdi
-        ALLOC 48                        /* [rsp + 32]: r.top */
+        ALLOC 64
         ENDPROLOG
         lea rbx, [rip + g_pr]
         cmp qword ptr [rbx + P_DC], 0
@@ -1196,27 +1229,42 @@ FUNC pr_part_at
         test rdi, rdi
         jz 9f
         mov eax, dword ptr [rdx + RC_R]
-        cmp eax, dword ptr [rdx + RC_L]
+        sub eax, dword ptr [rdx + RC_L]
         jle 5f
-        mov eax, dword ptr [rdx + RC_B]
-        cmp eax, dword ptr [rdx + RC_T]
+        mov ecx, dword ptr [rdx + RC_B]
+        sub ecx, dword ptr [rdx + RC_T]
         jle 5f
         cmp qword ptr [rbx + rsi*8 + P_PARTS], 0
         je 5f
+        mov dword ptr [rsp + PA_W], eax
+        mov dword ptr [rsp + PA_H], ecx
         mov eax, dword ptr [rdx + RC_T]
-        mov dword ptr [rsp + 32], eax
+        mov dword ptr [rsp + PA_TOP], eax
         mov rcx, rdi
         cvtsi2ss xmm1, dword ptr [rdx + RC_L]
         COM VI_SET_OFFSET_X
         mov rcx, rdi
-        cvtsi2ss xmm1, dword ptr [rsp + 32]
+        cvtsi2ss xmm1, dword ptr [rsp + PA_TOP]
         COM VI_SET_OFFSET_Y
+        cmp esi, PART_LABEL
+        jne 1f
+        xorps xmm0, xmm0
+        movq qword ptr [rsp + PA_CLIP], xmm0
+        cvtsi2ss xmm0, dword ptr [rsp + PA_W]
+        movss dword ptr [rsp + PA_CLIP + 8], xmm0
+        cvtsi2ss xmm0, dword ptr [rsp + PA_H]
+        movss dword ptr [rsp + PA_CLIP + 12], xmm0
+        mov rcx, rdi
+        lea rdx, [rsp + PA_CLIP]
+        COM VI_SET_CLIP
+1:      movzx eax, byte ptr [rbx + P_PARTON]
+        bt eax, esi
+        jc 9f
+        bts eax, esi
+        mov byte ptr [rbx + P_PARTON], al
         mov rcx, rdi                    /* the surface may be new */
         mov rdx, qword ptr [rbx + rsi*8 + P_PARTS]
         COM VI_SET_CONTENT
-        movzx eax, byte ptr [rbx + P_PARTON]
-        bts eax, esi
-        mov byte ptr [rbx + P_PARTON], al
         jmp 9f
 5:      movzx eax, byte ptr [rbx + P_PARTON]
         btr eax, esi
@@ -1225,7 +1273,7 @@ FUNC pr_part_at
         mov rcx, rdi
         xor edx, edx
         COM VI_SET_CONTENT
-9:      add rsp, 48
+9:      add rsp, 64
         pop rdi
         pop rsi
         pop rbx

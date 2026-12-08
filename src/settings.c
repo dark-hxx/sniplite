@@ -1988,6 +1988,8 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         }
         select_page(S.start_page);
         SetFocus(S.nav[S.start_page]);
+        style.key_focus = false;
+        SendMessageW(h, WM_CHANGEUISTATE, MAKEWPARAM(UIS_SET, UISF_HIDEFOCUS), 0);
         if (S.reopen) {
             S.reopen = false;
             SetWindowPos(h, NULL, S.at.x, S.at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
@@ -2052,6 +2054,8 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         memset(S.page_width, 0, sizeof S.page_width);
         if (style.body)
             DeleteObject(style.body);
+        if (style.nav_sel)
+            DeleteObject(style.nav_sel);
         if (style.heading)
             DeleteObject(style.heading);
         if (style.title)
@@ -2063,8 +2067,7 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         style.button_bitmap = NULL;
         style.button_bits = NULL;
         style.button_w = style.button_h = 0;
-        mem_free(style.glyphs);
-        style.glyphs = NULL;
+        draw_release();
         if (style.field_brush)
             DeleteObject(style.field_brush);
         if (style.paper_brush)

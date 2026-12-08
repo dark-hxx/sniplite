@@ -1722,19 +1722,69 @@ ENDF
 
 /* LRESULT CALLBACK ov_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) */
 #define PR_R 32                         /* RECT */
+#define PR_HWND 40
+#define PR_MSG 48                       /* MSG (48 bytes; message at +8, lParam at +24) */
+#define PR_LP 96
+#define PR_CNT 104
 HFUNC ov_proc, 16
         cmp byte ptr [rip + O + OV_ACTIVE], 0   /* not capturing: everything is default */
         je .Lp_inactive
-        ALLOC 56
+        ALLOC 120
         ENDPROLOG
         cmp edx, W_WM_MOUSEMOVE         /* first: it comes at input rate */
         jne .Lp_dispatch
 .Lp_move:
+        cmp dword ptr [rip + O + OV_PHASE], PH_EDIT
+        jne 1f
+        mov eax, dword ptr [rip + O + OV_DRAG]
+        cmp eax, DR_MOVE
+        je .Lp_coalesce
+        cmp eax, DR_RESIZE
+        je .Lp_coalesce
+        cmp eax, DR_AMOVE
+        je .Lp_coalesce
+        cmp eax, DR_AGRAB
+        je .Lp_coalesce
+        jmp .Lp_go
+1:      cmp dword ptr [rip + O + OV_PHASE], PH_SELECT
+        jne .Lp_go
+        cmp byte ptr [rip + O + OV_RUBBER], 0
+        je .Lp_go
+.Lp_coalesce:
+        mov qword ptr [rsp + PR_HWND], rcx
+        mov qword ptr [rsp + PR_LP], r9
+        mov dword ptr [rsp + PR_CNT], 32
+.Lp_peek:
+        lea rcx, [rsp + PR_MSG]
+        mov rdx, qword ptr [rsp + PR_HWND]
+        xor r8d, r8d
+        xor r9d, r9d
+        mov qword ptr [rsp + 32], 0     /* PM_NOREMOVE: stop before button/key events */
+        API PeekMessageW
+        test eax, eax
+        jz .Lp_peek_done
+        cmp dword ptr [rsp + PR_MSG + 8], W_WM_MOUSEMOVE
+        jne .Lp_peek_done
+        lea rcx, [rsp + PR_MSG]
+        mov rdx, qword ptr [rsp + PR_HWND]
+        mov r8d, W_WM_MOUSEMOVE
+        mov r9d, W_WM_MOUSEMOVE
+        mov qword ptr [rsp + 32], 1     /* PM_REMOVE */
+        API PeekMessageW
+        test eax, eax
+        jz .Lp_peek_done
+        mov rax, qword ptr [rsp + PR_MSG + 24]
+        mov qword ptr [rsp + PR_LP], rax
+        dec dword ptr [rsp + PR_CNT]
+        jnz .Lp_peek
+.Lp_peek_done:
+        mov r9, qword ptr [rsp + PR_LP]
+.Lp_go:
         LPARAM_POINT
         call on_mouse_move
 .Lp_zero:
         xor eax, eax
-        add rsp, 56
+        add rsp, 120
         ret
 .Lp_dispatch:
         cmp edx, MSG_LIMIT
@@ -1752,7 +1802,7 @@ HFUNC ov_proc, 16
         cmp edx, WM_APP_SNAP_READY
         je .Lp_snap
 .Lp_def:
-        add rsp, 56
+        add rsp, 120
 .Lp_inactive:
         jmp qword ptr [rip + __imp_DefWindowProcW]
 .Lp_snap:                               /* snap.c's thread found elements: the chain again */
@@ -1766,7 +1816,7 @@ HFUNC ov_proc, 16
         jmp .Lp_zero
 .Lp_erase:
         mov eax, 1
-        add rsp, 56
+        add rsp, 120
         ret
 .Lp_setcursor:
         cmp r9w, W_HTCLIENT
@@ -1776,7 +1826,7 @@ HFUNC ov_proc, 16
         mov rcx, rax
         API SetCursor
         mov eax, 1
-        add rsp, 56
+        add rsp, 120
         ret
 .Lp_ldown:
         LPARAM_POINT

@@ -51,6 +51,7 @@ enum {
     IC_UNDO, IC_REDO, IC_PIN, IC_SAVE, IC_CLOSE, IC_OK, IC_OCR, IC_OCRCOPY, IC_LONG, IC_FRONT, IC_BACK, IC_REC, IC_GIF, IC_TRANSLATE,
     IC_EYEDROPPER, IC_PLAY, IC_PAUSE, IC_STOP, IC_TRASH, IC_MIC, IC_MIC_OFF, IC_VOLUME, IC_VOLUME_OFF,
     IC_CURSOR, IC_COPY, IC_FOLDER,
+    IC_SLIDERS, IC_CAPTURE, IC_VIDEO, IC_KEYBOARD, IC_REFRESH, IC_INFO, IC_HELP,
 };
 /* Draw a toolbar icon into the box (x, y, size, size). */
 void d_icon(const Surf *s, int icon, float x, float y, float size, uint32_t c);

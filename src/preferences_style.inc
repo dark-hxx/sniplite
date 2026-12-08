@@ -1,8 +1,8 @@
 #include "ripple.h"
 /* Preferences owns one palette, one active ink animation and no idle timer.
- * The look follows macOS System Settings: a tinted sidebar with colored icon
- * tiles, a light canvas holding grouped rounded cards, switches for options and
- * popup buttons for choices. High contrast keeps the system colors. */
+ * The sidebar uses the same 24x24 Lucide outline icons as the capture toolbar
+ * and a tinted selection pill with an accent bar; cards group controls on a
+ * light canvas with switches and popup buttons. High contrast keeps system colors. */
 typedef struct {
     DWORD *px;  /* top-down 32-bit pixels */
     int w, h;
@@ -11,27 +11,27 @@ typedef struct {
 enum { LOOK_PLAIN, LOOK_LINK, LOOK_BOX, LOOK_MUTED }; /* GWLP_USERDATA of a preference control */
 static const WCHAR kTextWidth[] = L"sniplite.text.width"; /* a switch's label, when its help button follows it */
 static struct {
-    COLORREF paper, rail, ink, muted, field, selected, card, line, accent, on_accent, off;
+    COLORREF paper, rail, ink, muted, field, selected, card, line, accent, sel_accent, on_accent, off;
     HBRUSH paper_brush, rail_brush, field_brush, card_brush;
-    BYTE *glyphs;
-    int glyph_size;
     HDC button_dc;
     HBITMAP button_bitmap;
     DWORD *button_bits;
     int button_w, button_h;
     Pix pix; /* where owner drawing lands now */
     bool painting;
-    HFONT title, heading, body;
+    HFONT title, heading, body, nav_sel;
     HWND wave, hover, flip;
     Ripple ripple;
     double last_ink, flip_began;
-    bool motion, high, dark;
+    bool motion, high, dark, key_focus;
 } style;
-/* One tile color per page, as System Settings colors its categories. */
-static const COLORREF kTile[] = {RGB(142, 142, 147), RGB(0, 122, 255), RGB(255, 149, 0), RGB(255, 59, 48),
-                                 RGB(175, 82, 222),  RGB(50, 173, 230), RGB(88, 86, 214), RGB(99, 99, 102),
-                                 RGB(52, 199, 89),   RGB(142, 142, 147)};
-_Static_assert(COUNTOF(kTile) == PG_COUNT, "one tile color per page");
+/* Sidebar icons share the same Lucide outline set as the capture toolbar. */
+static const int kPageIcon[PG_COUNT] = {
+    [PG_GENERAL] = IC_SLIDERS,   [PG_CAPTURE] = IC_CAPTURE, [PG_PIN] = IC_PIN,     [PG_RECORD] = IC_VIDEO,
+    [PG_PICKER] = IC_EYEDROPPER, [PG_OCR] = IC_OCR,         [PG_TRANSLATE] = IC_TRANSLATE,
+    [PG_HOTKEYS] = IC_KEYBOARD,  [PG_UPDATE] = IC_REFRESH,  [PG_ABOUT] = IC_INFO,
+};
+_Static_assert(COUNTOF(kPageIcon) == PG_COUNT, "one icon per page");
 static COLORREF ground(HWND h); /* the color a control stands on (preferences_pages.inc) */
 static void paint_deck(HWND page, HDC dc); /* the canvas and cards of a page (preferences_pages.inc) */
 
@@ -67,7 +67,7 @@ static void pref_palette(void)
         style.ink = GetSysColor(COLOR_WINDOWTEXT);
         style.muted = style.line = style.off = GetSysColor(COLOR_GRAYTEXT);
         style.accent = style.selected = GetSysColor(COLOR_HIGHLIGHT);
-        style.on_accent = GetSysColor(COLOR_HIGHLIGHTTEXT);
+        style.sel_accent = style.on_accent = GetSysColor(COLOR_HIGHLIGHTTEXT);
     } else if (dark) {
         style.rail = RGB(37, 37, 39);
         style.paper = RGB(28, 28, 30);
@@ -77,7 +77,9 @@ static void pref_palette(void)
         style.off = RGB(72, 72, 76);
         style.ink = RGB(245, 245, 247);
         style.muted = RGB(152, 152, 157);
-        style.accent = style.selected = RGB(10, 132, 255);
+        style.accent = RGB(10, 132, 255);
+        style.selected = tone(style.rail, style.accent, 46);
+        style.sel_accent = RGB(140, 200, 255);
         style.on_accent = RGB(255, 255, 255);
     } else {
         style.rail = RGB(237, 237, 240);
@@ -88,7 +90,9 @@ static void pref_palette(void)
         style.off = RGB(226, 226, 230);
         style.ink = RGB(29, 29, 31);
         style.muted = RGB(134, 134, 139);
-        style.accent = style.selected = RGB(0, 122, 255);
+        style.accent = RGB(0, 122, 255);
+        style.selected = tone(style.rail, style.accent, 30);
+        style.sel_accent = RGB(0, 95, 184);
         style.on_accent = RGB(255, 255, 255);
     }
     HBRUSH *brushes[] = {&style.paper_brush, &style.rail_brush, &style.field_brush, &style.card_brush};
@@ -116,8 +120,11 @@ static void pref_fonts(HWND h)
     if (style.body)
         DeleteObject(style.body);
     style.body = CreateFontIndirectW(&lf);
-    lf.lfHeight = -dip(h, 13);
     lf.lfWeight = FW_SEMIBOLD;
+    if (style.nav_sel)
+        DeleteObject(style.nav_sel);
+    style.nav_sel = CreateFontIndirectW(&lf);
+    lf.lfHeight = -dip(h, 13);
     if (style.heading)
         DeleteObject(style.heading);
     style.heading = CreateFontIndirectW(&lf);
@@ -188,14 +195,14 @@ static void px_round(float l, float t, float r, float b, float radius, COLORREF 
 {
     px_shape(l, t, r, b, radius, 0.f, c);
 }
-/* Keyboard focus: a ring in the accent, as wide as two pixels at 96 DPI. */
+/* Keyboard focus: a ring in the accent, subtle and crisp. */
 static void focus_ring(HWND h, HDC dc, RECT box, int radius, COLORREF c)
 {
     if (!style.pix.px) {
         DrawFocusRect(dc, &box);
         return;
     }
-    float w = MAXI(2.f, dip(h, 2));
+    float w = MAXI(1.5f, dip(h, 15) / 10.f);
     px_shape((float)box.left, (float)box.top, (float)box.right, (float)box.bottom, (float)radius, w, c);
 }
 /* A stroke with round ends from a to b, w wide. */
@@ -264,173 +271,17 @@ static void ink_wave(HWND h, HDC dc, RECT box, COLORREF bg)
     int radius = 1 + (int)(sqrt((double)dx * dx + (double)dy * dy) * (1.0 - left * left));
     ripple_ellipse(dc, box, 0, dip(h, 7), style.ripple.point, radius, tone(bg, style.ink, alpha));
 }
-/* Draw the navigation and help symbols on the same 24-unit grid. Cache coverage rather
- * than color so light, dark, hover and high contrast share the same shapes. */
-enum { GLYPH_HELP = PG_COUNT, GLYPH_COUNT };
-static void glyph_line(HDC dc, int x, int y, int x2, int y2)
-{
-    MoveToEx(dc, 10 * x, 10 * y, NULL);
-    LineTo(dc, 10 * x2, 10 * y2);
-}
-static void glyph_path(HDC dc, const POINT *path, int count)
-{
-    POINT out[16];
-    for (int i = 0; i < count; i++)
-        out[i] = (POINT){path[i].x * 10, path[i].y * 10};
-    Polyline(dc, out, count);
-}
-#define GLYPH_PATH(...)                                                                                                \
-    do {                                                                                                               \
-        const POINT points[] = {__VA_ARGS__};                                                                          \
-        glyph_path(dc, points, COUNTOF(points));                                                                       \
-    } while (0)
-static void glyph_draw(HDC dc, int page)
-{
-    switch (page) {
-    case PG_GENERAL: /* Three knobs, with gaps beneath their grips. */
-        glyph_line(dc, 3, 5, 8, 5);
-        glyph_line(dc, 12, 5, 21, 5);
-        Ellipse(dc, 80, 30, 120, 70);
-        glyph_line(dc, 3, 12, 14, 12);
-        glyph_line(dc, 18, 12, 21, 12);
-        Ellipse(dc, 140, 100, 180, 140);
-        glyph_line(dc, 3, 19, 6, 19);
-        glyph_line(dc, 10, 19, 21, 19);
-        Ellipse(dc, 60, 170, 100, 210);
-        break;
-    case PG_CAPTURE:
-        GLYPH_PATH({3, 9}, {3, 4}, {8, 4});
-        GLYPH_PATH({16, 4}, {21, 4}, {21, 9});
-        GLYPH_PATH({21, 15}, {21, 20}, {16, 20});
-        GLYPH_PATH({8, 20}, {3, 20}, {3, 15});
-        break;
-    case PG_PIN:
-        GLYPH_PATH({7, 4}, {17, 4}, {16, 6}, {16, 10}, {19, 13}, {19, 15},
-                   {5, 15}, {5, 13}, {8, 10}, {8, 6}, {7, 4});
-        glyph_line(dc, 12, 15, 12, 21);
-        break;
-    case PG_RECORD:
-        RoundRect(dc, 25, 60, 150, 182, 30, 30);
-        GLYPH_PATH({15, 10}, {21, 7}, {21, 17}, {15, 14});
-        break;
-    case PG_PICKER:
-        GLYPH_PATH({4, 16}, {13, 7}, {17, 11}, {8, 20}, {3, 21}, {4, 16});
-        GLYPH_PATH({12, 5}, {19, 12});
-        GLYPH_PATH({14, 7}, {17, 4}, {19, 3}, {21, 5}, {20, 7}, {17, 10});
-        break;
-    case PG_TRANSLATE:
-    case PG_OCR:
-        GLYPH_PATH({3, 8}, {3, 4}, {7, 4});
-        GLYPH_PATH({17, 4}, {21, 4}, {21, 8});
-        GLYPH_PATH({3, 16}, {3, 20}, {7, 20});
-        GLYPH_PATH({17, 20}, {21, 20}, {21, 16});
-        glyph_line(dc, 8, 9, 16, 9);
-        glyph_line(dc, 12, 9, 12, 16);
-        break;
-    case PG_HOTKEYS:
-        RoundRect(dc, 20, 55, 220, 187, 32, 32);
-        for (int x = 6; x <= 18; x += 4)
-            glyph_line(dc, x, 10, x + 1, 10);
-        glyph_line(dc, 6, 14, 7, 14);
-        glyph_line(dc, 10, 14, 17, 14);
-        break;
-    case PG_UPDATE:
-        MoveToEx(dc, 199, 100, NULL);
-        {
-            const POINT curve[] = {{186, 54}, {146, 31}, {103, 42},  {62, 51},   {36, 87},   {39, 130},
-                                   {44, 179}, {79, 207}, {123, 207}, {149, 207}, {170, 196}, {185, 179}};
-            PolyBezierTo(dc, curve, COUNTOF(curve));
-        }
-        GLYPH_PATH({15, 10}, {20, 10}, {20, 5});
-        break;
-    case PG_ABOUT:
-        Ellipse(dc, 31, 31, 210, 210);
-        glyph_line(dc, 12, 11, 12, 17);
-        glyph_line(dc, 12, 7, 12, 8);
-        break;
-    case GLYPH_HELP: {
-        Ellipse(dc, 26, 26, 215, 215);
-        MoveToEx(dc, 86, 100, NULL);
-        const POINT hook[] = {{88, 78}, {103, 70}, {122, 70}, {144, 70}, {155, 82}, {155, 98},
-                              {155, 119}, {121, 124}, {121, 146}};
-        PolyBezierTo(dc, hook, COUNTOF(hook));
-        MoveToEx(dc, 121, 170, NULL);
-        LineTo(dc, 121, 173);
-        break;
-    }
-    }
-}
-#undef GLYPH_PATH
-
-static bool glyph_cache(int size)
-{
-    if (style.glyphs && style.glyph_size == size)
-        return true;
-    const int hi = size * 4;
-    BITMAPINFO bi = {.bmiHeader = {sizeof(BITMAPINFOHEADER), hi, -hi, 1, 32, BI_RGB}};
-    DWORD *bits = NULL;
-    HDC dc = CreateCompatibleDC(NULL);
-    HBITMAP bmp = dc ? CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&bits, NULL, 0) : NULL;
-    LOGBRUSH lb = {BS_SOLID, RGB(255, 255, 255), 0};
-    HPEN pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND, 17, &lb, 0, NULL);
-    BYTE *m = mem_alloc((size_t)size * size * GLYPH_COUNT);
-    bool ok = dc && bmp && bits && pen && m;
-    if (ok) {
-        HGDIOBJ ob = SelectObject(dc, bmp), op = SelectObject(dc, pen),
-                br = SelectObject(dc, GetStockObject(NULL_BRUSH));
-        SetMapMode(dc, MM_ANISOTROPIC);
-        SetWindowExtEx(dc, 240, 240, NULL);
-        SetViewportExtEx(dc, hi, hi, NULL);
-        for (int k = 0; k < GLYPH_COUNT; k++) {
-            memset(bits, 0, (size_t)hi * hi * sizeof *bits);
-            glyph_draw(dc, k);
-            GdiFlush();
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++) {
-                    unsigned sum = 0;
-                    for (int j = 0; j < 4; j++)
-                        for (int i = 0; i < 4; i++)
-                            sum += bits[(y * 4 + j) * hi + x * 4 + i] & 255;
-                    m[(k * size + y) * size + x] = (BYTE)((sum + 8) / 16);
-                }
-        }
-        SelectObject(dc, br);
-        SelectObject(dc, op);
-        SelectObject(dc, ob);
-        mem_free(style.glyphs);
-        style.glyphs = m;
-        style.glyph_size = size;
-    } else
-        mem_free(m);
-    if (pen)
-        DeleteObject(pen);
-    if (bmp)
-        DeleteObject(bmp);
-    if (dc)
-        DeleteDC(dc);
-    return ok;
-}
-/* A symbol's coverage blended over the composed pixels, centered vertically in box. */
-static void pref_icon(RECT box, int glyph, COLORREF fg)
+/* Render a toolbar-style Lucide outline icon straight into the composed surface, centered vertically in box. */
+static void pref_icon(RECT box, int icon, COLORREF fg)
 {
     const Pix *p = &style.pix;
-    int width = box.right - box.left, size = MINI(width, 48);
-    if (!p->px || size < 1 || !glyph_cache(size))
+    int side = box.right - box.left;
+    if (!p->px || side < 1)
         return;
     GdiFlush();
-    const BYTE *mask = style.glyphs + glyph * size * size;
-    int top = (box.top + box.bottom - width) / 2;
-    for (int y = 0; y < width; ++y) {
-        int row = top + y - p->oy;
-        if (row < 0 || row >= p->h)
-            continue;
-        for (int x = 0; x < width; ++x) {
-            int col = box.left + x - p->ox;
-            BYTE a = mask[(y * size / width) * size + x * size / width];
-            if (a && col >= 0 && col < p->w)
-                px_put(p->px + (size_t)row * p->w + col, fg, a / 255.f);
-        }
-    }
+    Surf s = {(uint32_t *)p->px, p->w, p->ox, p->oy, {p->ox, p->oy, p->ox + p->w, p->oy + p->h}};
+    float top = (box.top + box.bottom - side) * 0.5f;
+    d_icon(&s, icon, (float)box.left, top, (float)side, dib_color(fg));
 }
 
 static bool is_switch(HWND h)
@@ -485,7 +336,7 @@ static void text_in(HDC dc, const WCHAR *text, RECT box, COLORREF fg, UINT flags
 }
 static bool show_focus(HWND h)
 {
-    return GetFocus() == h && !(SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
+    return style.key_focus && GetFocus() == h && !(SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
 }
 
 static void draw_pref_button(HWND h, HDC dc)
@@ -512,36 +363,41 @@ static void draw_pref_button(HWND h, HDC dc)
     int focus_radius = dip(h, 7);
     COLORREF focus_color = style.high ? style.ink : style.accent;
     if (id >= PREF_HELP && id < PREF_HELP + S_COUNT) {
+        bool lit = hot || focus;
         focus = false; /* the glyph takes the accent instead */
         int side = MINI(dip(h, 18), MINI(r.right, r.bottom)), x = (r.right - side) / 2;
         RECT glyph = {x, 0, x + side, r.bottom};
-        pref_icon(glyph, GLYPH_HELP, hot || focus ? style.accent : style.muted);
+        pref_icon(glyph, IC_HELP, lit ? style.sel_accent : style.muted);
     } else if (nav) {
-        float top = (float)dip(h, 1), bottom = (float)(r.bottom - dip(h, 1)), rad = (float)dip(h, 7);
-        if (sel)
-            px_round(0.f, top, (float)r.right, bottom, rad, style.accent);
-        else if (hot)
-            px_round(0.f, top, (float)r.right, bottom, rad, tone(bg, style.ink, 16));
-        COLORREF ink = sel ? style.on_accent : style.ink;
-        int left = dip(h, 8);
+        float top = (float)dip(h, 2), bottom = (float)(r.bottom - dip(h, 2)), rad = (float)dip(h, 7);
+        if (sel) {
+            COLORREF pill = style.high ? style.selected : hot ? tone(style.selected, style.accent, 14) : style.selected;
+            px_round(0.f, top, (float)r.right, bottom, rad, pill);
+            float iw = MAXI(3.f, (float)dip(h, 3));
+            float ih = MINI((float)dip(h, 16), (bottom - top) * 0.56f);
+            float ix = (float)dip(h, 1), iy = (top + bottom - ih) * 0.5f;
+            px_round(ix, iy, ix + iw, iy + ih, iw * 0.5f, style.high ? style.on_accent : style.sel_accent);
+        } else if (hot)
+            px_round(0.f, top, (float)r.right, bottom, rad, tone(bg, style.ink, style.dark ? 16 : 12));
+        COLORREF ink = sel && style.high ? style.on_accent : style.ink;
+        COLORREF icon_fg = style.high ? ink
+                           : sel      ? style.sel_accent
+                           : hot      ? style.ink
+                                      : tone(bg, style.ink, style.dark ? 190 : 185);
+        int left = dip(h, 11);
         if (r.right >= dip(h, 106)) {
-            int tile = dip(h, 22), y = (r.bottom - tile) / 2, g = dip(h, 16);
-            if (!style.high)
-                px_round((float)left, (float)y, (float)(left + tile), (float)(y + tile), (float)dip(h, 6),
-                         kTile[id - PREF_NAV]);
-            RECT glyph = {left + (tile - g) / 2, y, left + (tile - g) / 2 + g, y + tile};
-            pref_icon(glyph, id - PREF_NAV, style.high ? ink : RGB(255, 255, 255));
-            left += tile + dip(h, 10);
+            int side = dip(h, 18);
+            RECT glyph = {left, 0, left + side, r.bottom};
+            pref_icon(glyph, kPageIcon[id - PREF_NAV], icon_fg);
+            left += side + dip(h, 10);
         }
         RECT label = {left, 0, r.right - dip(h, 6), r.bottom};
+        SelectObject(dc, sel ? style.nav_sel : style.body);
         SetTextColor(dc, ink);
         DrawTextW(dc, text, -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
         focus_box = (RECT){0, (int)top, r.right, (int)bottom};
-        if (sel) {
-            InflateRect(&focus_box, -dip(h, 2), -dip(h, 2));
-            focus_color = style.on_accent;
-            focus_radius = dip(h, 5);
-        }
+        focus_radius = dip(h, 7);
+        focus_color = style.high ? style.ink : style.sel_accent;
     } else if (check && look != LOOK_BOX) {
         HANDLE width = GetPropW(h, kTextWidth);
         RECT label = {0, 0, width ? (int)(INT_PTR)width : r.right - dip(h, 52), r.bottom};
@@ -678,6 +534,12 @@ static LRESULT CALLBACK pref_button_proc(HWND h, UINT m, WPARAM w, LPARAM l, UIN
             return 0;
         }
     }
+    if (m == WM_UPDATEUISTATE) {
+        if (LOWORD(w) == UIS_CLEAR && (HIWORD(w) & UISF_HIDEFOCUS))
+            style.key_focus = true;
+        else if (LOWORD(w) == UIS_SET && (HIWORD(w) & UISF_HIDEFOCUS))
+            style.key_focus = false;
+    }
     if (cid >= PREF_NAV && cid < PREF_NAV + PG_COUNT) {
         if (m == WM_GETDLGCODE && (w == VK_UP || w == VK_DOWN || w == VK_HOME || w == VK_END))
             return DLGC_WANTMESSAGE;
@@ -686,10 +548,22 @@ static LRESULT CALLBACK pref_button_proc(HWND h, UINT m, WPARAM w, LPARAM l, UIN
                        : w == VK_END ? PG_COUNT - 1
                                      : (cid - PREF_NAV + PG_COUNT + (w == VK_DOWN ? 1 : -1)) % PG_COUNT;
             HWND next = S.nav[page];
+            style.key_focus = true;
+            SendMessageW(S.dlg, WM_CHANGEUISTATE, MAKEWPARAM(UIS_CLEAR, UISF_HIDEFOCUS), 0);
             SetFocus(next);
             SendMessageW(S.dlg, WM_COMMAND, MAKEWPARAM(PREF_NAV + page, BN_CLICKED), (LPARAM)next);
             return 0;
         }
+    }
+    if (m == WM_LBUTTONDOWN) {
+        if (style.key_focus) {
+            HWND prev = GetFocus();
+            style.key_focus = false;
+            if (prev)
+                InvalidateRect(prev, NULL, FALSE);
+        }
+        if (!(SendMessageW(S.dlg, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+            SendMessageW(S.dlg, WM_CHANGEUISTATE, MAKEWPARAM(UIS_SET, UISF_HIDEFOCUS), 0);
     }
     /* Switches answer with their knob; the other buttons with ink. */
     if (!sw) {
@@ -748,8 +622,8 @@ static LRESULT CALLBACK pref_button_proc(HWND h, UINT m, WPARAM w, LPARAM l, UIN
 static void combo_row(HWND h, HDC dc, RECT r, int index, UINT state)
 {
     bool selected = !!(state & ODS_SELECTED), enabled = IsWindowEnabled(h);
-    COLORREF bg = selected ? style.accent : style.card;
-    COLORREF fg = !enabled ? style.muted : selected ? style.on_accent : style.ink;
+    COLORREF bg = selected ? style.selected : style.card;
+    COLORREF fg = !enabled ? style.muted : selected && style.high ? style.on_accent : style.ink;
     SetDCBrushColor(dc, bg);
     FillRect(dc, &r, GetStockObject(DC_BRUSH));
     int len = (int)SendMessageW(h, CB_GETLBTEXTLEN, index, 0);
@@ -833,6 +707,18 @@ static LRESULT CALLBACK pref_combo_proc(HWND h, UINT msg, WPARAM w, LPARAM l, UI
     }
     if (msg == WM_ERASEBKGND)
         return 1;
+    if (msg == WM_UPDATEUISTATE) {
+        if (LOWORD(w) == UIS_CLEAR && (HIWORD(w) & UISF_HIDEFOCUS))
+            style.key_focus = true;
+        else if (LOWORD(w) == UIS_SET && (HIWORD(w) & UISF_HIDEFOCUS))
+            style.key_focus = false;
+    }
+    if (msg == WM_LBUTTONDOWN && style.key_focus) {
+        HWND prev = GetFocus();
+        style.key_focus = false;
+        if (prev)
+            InvalidateRect(prev, NULL, FALSE);
+    }
     LRESULT result = S.subclass_default(h, msg, w, l);
     HWND cover = IsWindow(h) ? GetDlgItem(h, PREF_COMBO_COVER) : NULL;
     if (msg == WM_SIZE && cover)
