@@ -54,30 +54,57 @@ static void click(int page, int id)
     SendDlgItemMessageW(S.page[page], id, BM_CLICK, 0, 0);
 }
 
-static void tool_row_toggle(HWND list, int row)
+static void tool_tab_click(HWND page, int tab)
 {
-    int rh = MAXI(1, dip(list, 40));
+    HWND tabs = GetDlgItem(page, PREF_TOOL_TABS);
+    RECT rc;
+    GetClientRect(tabs, &rc);
+    int x = tab == 0 ? rc.right / 4 : (rc.right * 3) / 4;
+    LPARAM pos = MAKELPARAM(x, rc.bottom / 2);
+    SendMessageW(tabs, WM_LBUTTONDOWN, MK_LBUTTON, pos);
+    SendMessageW(tabs, WM_LBUTTONUP, 0, pos);
+}
+
+static void tool_row_set_seg(HWND list, int row, int part)
+{
+    int rh = MAXI(1, dip(list, 38));
     RECT rc;
     GetClientRect(list, &rc);
-    LPARAM pos = MAKELPARAM(rc.right - dip(list, 15), row * rh + rh / 2);
+    int seg = part == HIT_SEG_BAR ? 0 : (part == HIT_SEG_MORE && S.cfg.toolbar.fold) ? 1 : (S.cfg.toolbar.fold ? 2 : 1);
+    RECT sr = toollist_seg_rect(list, (RECT){0, row * rh, rc.right, (row + 1) * rh}, seg);
+    LPARAM pos = MAKELPARAM((sr.left + sr.right) / 2, (sr.top + sr.bottom) / 2);
     SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, pos);
     SendMessageW(list, WM_LBUTTONUP, 0, pos);
+}
+
+static void tool_row_move_btn(HWND list, int row, bool down)
+{
+    int rh = MAXI(1, dip(list, 38));
+    RECT rc;
+    GetClientRect(list, &rc);
+    RECT ar = toollist_arrow_rect(list, (RECT){0, row * rh, rc.right, (row + 1) * rh}, down);
+    LPARAM pos = MAKELPARAM((ar.left + ar.right) / 2, (ar.top + ar.bottom) / 2);
+    SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, pos);
+    SendMessageW(list, WM_LBUTTONUP, 0, pos);
+}
+
+static void tool_row_toggle(HWND list, int row)
+{
+    int item = list_order(list)[row];
+    bool en = (*list_enabled(list) & (1u << item)) != 0;
+    tool_row_set_seg(list, row, en ? HIT_SEG_OFF : HIT_SEG_BAR);
 }
 
 static void tool_row_fold_toggle(HWND list, int row)
 {
-    int rh = MAXI(1, dip(list, 40));
-    RECT rc;
-    GetClientRect(list, &rc);
-    RECT fr = toollist_fold_rect(list, (RECT){0, row * rh, rc.right, (row + 1) * rh});
-    LPARAM pos = MAKELPARAM((fr.left + fr.right) / 2, (fr.top + fr.bottom) / 2);
-    SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, pos);
-    SendMessageW(list, WM_LBUTTONUP, 0, pos);
+    int item = list_order(list)[row];
+    bool fd = (*list_folded(list) & (1u << item)) != 0;
+    tool_row_set_seg(list, row, fd ? HIT_SEG_BAR : HIT_SEG_MORE);
 }
 
 static void tool_row_drag(HWND list, int from, int to)
 {
-    int rh = MAXI(1, dip(list, 40));
+    int rh = MAXI(1, dip(list, 38));
     int y0 = from * rh + rh / 2, y1 = to * rh + rh / 2;
     int kick = y0 + (to >= from ? dip(list, 6) : -dip(list, 6));
     SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(dip(list, 30), y0));
@@ -93,18 +120,24 @@ static void tool_key(HWND list, UINT vk, bool alt)
 
 static void check_toolbar(void)
 {
-    select_page(PG_CAPTURE);
-    HWND page = S.page[PG_CAPTURE], list = GetDlgItem(page, PREF_TOOL_LIST);
+    select_page(PG_TOOLBAR);
+    HWND page = S.page[PG_TOOLBAR], list = GetDlgItem(page, PREF_TOOL_LIST);
     HWND act_list = GetDlgItem(page, PREF_ACTION_LIST);
-    check(list != NULL && act_list != NULL && GetDlgItem(page, PREF_TOOL_FOLD) != NULL,
-          "Toolbar fold, tool list, or action list control missing");
+    HWND preview = GetDlgItem(page, PREF_TOOL_PREVIEW);
+    HWND tabs = GetDlgItem(page, PREF_TOOL_TABS);
+    check(list != NULL && act_list != NULL && preview != NULL && tabs != NULL &&
+              GetDlgItem(page, PREF_TOOL_FOLD) != NULL,
+          "Toolbar preview, tabs, fold, tool list, or action list control missing");
+    check((GetWindowLongPtrW(list, GWL_STYLE) & WS_VISIBLE) != 0 &&
+              (GetWindowLongPtrW(act_list, GWL_STYLE) & WS_VISIBLE) == 0,
+          "Initial toolbar tab visibility mismatch");
     check(IsDlgButtonChecked(page, PREF_TOOL_FOLD) == BST_CHECKED && S.cfg.toolbar.fold,
           "Fold toolbar switch did not default to checked");
-    click(PG_CAPTURE, PREF_TOOL_FOLD);
+    click(PG_TOOLBAR, PREF_TOOL_FOLD);
     Config disk;
     config_load(&disk);
     check(!disk.toolbar.fold, "Fold toolbar switch did not persist disabled state");
-    click(PG_CAPTURE, PREF_TOOL_FOLD);
+    click(PG_TOOLBAR, PREF_TOOL_FOLD);
     config_load(&disk);
     check(disk.toolbar.fold, "Fold toolbar switch did not persist re-enabled state");
 
@@ -117,32 +150,61 @@ static void check_toolbar(void)
                                           (1u << TB_ACT_OCR) | (1u << TB_ACT_LONG) | (1u << TB_ACT_REC))),
           "Default More-menu fold masks missed keeping OCR/Long/Record unfolded");
 
-    tool_row_fold_toggle(list, 6); /* fold mosaic */
-    tool_row_fold_toggle(act_list, TB_ACT_REC); /* fold record */
-    tool_row_fold_toggle(act_list, TB_ACT_TRANSLATE); /* unfold translate */
+    tool_row_set_seg(list, 6, HIT_SEG_MORE); /* fold mosaic */
+    tool_tab_click(page, 1);
+    check(S.toolbar_tab == 1 && (GetWindowLongPtrW(act_list, GWL_STYLE) & WS_VISIBLE) != 0 &&
+              (GetWindowLongPtrW(list, GWL_STYLE) & WS_VISIBLE) == 0,
+          "Switching to action tab did not toggle list visibility");
+    tool_row_set_seg(act_list, TB_ACT_REC, HIT_SEG_MORE); /* fold record */
+    tool_row_set_seg(act_list, TB_ACT_TRANSLATE, HIT_SEG_BAR); /* unfold translate */
     config_load(&disk);
     check(disk.toolbar.folded == (def_tools_more | (1u << T_MOSAIC)) &&
           disk.toolbar.action_folded == ((def_act_more & ~(1u << TB_ACT_TRANSLATE)) | (1u << TB_ACT_REC)),
-          "Per-row fold pill toggles did not persist");
+          "Segmented Bar/More toggles did not persist");
+
+    /* Hover up/down micro-buttons reorder items cleanly. */
+    tool_row_move_btn(act_list, 1, false); /* move save to 0 */
+    config_load(&disk);
+    check(disk.toolbar.action_order[0] == TB_ACT_SAVE && disk.toolbar.action_order[1] == TB_ACT_PIN,
+          "Hover up button did not move action up");
+    tool_row_move_btn(act_list, 0, true); /* move save back to 1 */
+    config_load(&disk);
+    check(disk.toolbar.action_order[0] == TB_ACT_PIN && disk.toolbar.action_order[1] == TB_ACT_SAVE,
+          "Hover down button did not move action down");
+
+    /* Preview bar renders slots and clicking a main-bar tool jumps back to tab 0. */
+    HDC pdc = GetDC(preview);
+    if (pdc) {
+        paint_control(preview, pdc, draw_tool_preview);
+        ReleaseDC(preview, pdc);
+    }
+    ToolPreviewState *pst = (ToolPreviewState *)GetWindowLongPtrW(preview, GWLP_USERDATA);
+    check(pst && pst->nslots > 0, "Live toolbar preview produced no clickable slots");
+    if (pst && pst->nslots > 0) {
+        POINT pt = {(pst->slots[0].rc.left + pst->slots[0].rc.right) / 2,
+                    (pst->slots[0].rc.top + pst->slots[0].rc.bottom) / 2};
+        SendMessageW(preview, WM_LBUTTONUP, 0, MAKELPARAM(pt.x, pt.y));
+        check(S.toolbar_tab == 0, "Clicking a tool in live preview did not switch to tools tab");
+    }
 
     for (int i = 0; i < T_LAST; i++)
         if (S.cfg.toolbar.folded & (1u << S.cfg.toolbar.order[i]))
-            tool_row_fold_toggle(list, i);
+            tool_row_set_seg(list, i, HIT_SEG_BAR);
     for (int i = 0; i < TB_ACT_COUNT; i++)
         if (S.cfg.toolbar.action_folded & (1u << S.cfg.toolbar.action_order[i]))
-            tool_row_fold_toggle(act_list, i);
+            tool_row_set_seg(act_list, i, HIT_SEG_BAR);
     config_load(&disk);
     check(!disk.toolbar.folded && !disk.toolbar.action_folded,
-          "Unfolding all items did not persist empty fold masks");
+          "Setting all items to Bar did not persist empty fold masks");
 
-    tool_row_toggle(list, 1); /* disable ellipse */
+    tool_row_set_seg(list, 1, HIT_SEG_OFF); /* disable ellipse */
     tool_row_drag(list, 1, 0); /* drag ellipse to first slot */
     config_load(&disk);
     check(disk.toolbar.order[0] == T_ELLIPSE && disk.toolbar.order[1] == T_RECT &&
           !(disk.toolbar.enabled & (1u << T_ELLIPSE)), "Disabled tool lost its order or enabled state on disk");
 
     /* Canceling a drag with Esc must keep the existing order. */
-    int rh = MAXI(1, dip(list, 40));
+    int rh = MAXI(1, dip(list, 38));
     SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(dip(list, 30), rh / 2));
     SendMessageW(list, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(dip(list, 30), rh / 2 + dip(list, 8)));
     SendMessageW(list, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(dip(list, 30), 2 * rh + rh / 2));
@@ -156,27 +218,33 @@ static void check_toolbar(void)
     check(S.cfg.toolbar.order[T_LAST - 1] == T_LENS, "Last tool can move past the list");
 
     for (int i = 1; i < T_LAST; i++)
-        tool_row_toggle(list, i);
+        tool_row_set_seg(list, i, HIT_SEG_OFF);
     config_load(&disk);
     check(!disk.toolbar.enabled, "All annotation tools can be disabled");
 
     for (int i = 0; i < T_LAST; i++)
         tool_key(list, VK_UP, false);
     tool_key(list, VK_SPACE, false); /* re-enable ellipse at row 0 */
+    tool_key(list, VK_RIGHT, false); /* switch row 0 to More via keyboard */
+    check((S.cfg.toolbar.enabled & (1u << T_ELLIPSE)) && (S.cfg.toolbar.folded & (1u << T_ELLIPSE)),
+          "Right arrow did not move focused tool to More");
+    tool_key(list, VK_LEFT, false); /* back to Bar */
     tool_key(list, VK_DOWN, true); /* Alt+Down back to row 1 */
     config_load(&disk);
-    check(disk.toolbar.enabled == (1u << T_ELLIPSE) && disk.toolbar.order[1] == T_ELLIPSE &&
-          disk.toolbar.order[0] == T_RECT, "Re-enabling or moving a tool changed another tool");
+    check(disk.toolbar.enabled == (1u << T_ELLIPSE) && !(disk.toolbar.folded & (1u << T_ELLIPSE)) &&
+          disk.toolbar.order[1] == T_ELLIPSE && disk.toolbar.order[0] == T_RECT,
+          "Re-enabling or moving a tool changed another tool");
 
     /* Right-side action list: toggle, drag, Esc cancel, disable all, keyboard reorder/toggle. */
-    tool_row_toggle(act_list, 1); /* disable save */
+    tool_tab_click(page, 1);
+    tool_row_set_seg(act_list, 1, HIT_SEG_OFF); /* disable save */
     tool_row_drag(act_list, 1, 0); /* drag save to first slot */
     config_load(&disk);
     check(disk.toolbar.action_order[0] == TB_ACT_SAVE && disk.toolbar.action_order[1] == TB_ACT_PIN &&
           !(disk.toolbar.action_enabled & (1u << TB_ACT_SAVE)),
           "Disabled action lost its order or enabled state on disk");
 
-    int arh = MAXI(1, dip(act_list, 40));
+    int arh = MAXI(1, dip(act_list, 38));
     SendMessageW(act_list, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(dip(act_list, 30), arh / 2));
     SendMessageW(act_list, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(dip(act_list, 30), arh / 2 + dip(act_list, 8)));
     SendMessageW(act_list, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(dip(act_list, 30), 2 * arh + arh / 2));
@@ -190,7 +258,7 @@ static void check_toolbar(void)
     check(S.cfg.toolbar.action_order[TB_ACT_COUNT - 1] == TB_ACT_PRIVACY, "Last action can move past the list");
 
     for (int i = 1; i < TB_ACT_COUNT; i++)
-        tool_row_toggle(act_list, i);
+        tool_row_set_seg(act_list, i, HIT_SEG_OFF);
     config_load(&disk);
     check(!disk.toolbar.action_enabled, "All right-side actions can be disabled");
 
@@ -202,7 +270,8 @@ static void check_toolbar(void)
     check(disk.toolbar.action_enabled == (1u << TB_ACT_SAVE) && disk.toolbar.action_order[1] == TB_ACT_SAVE &&
           disk.toolbar.action_order[0] == TB_ACT_PIN, "Re-enabling or moving an action changed another action");
 
-    click(PG_CAPTURE, IDC_DEFAULTS);
+    tool_tab_click(page, 0);
+    click(PG_TOOLBAR, IDC_DEFAULTS);
     ToolbarLayout restored = S.cfg.toolbar;
     config_load(&disk);
     unsigned all = (1u << T_COUNT) - 2;
@@ -314,14 +383,14 @@ static void check_switch_latency(void)
         double elapsed = now_ms() - start;
         click(PG_GENERAL, IDC_DEBUG_LOG);
         click(PG_CAPTURE, IDC_EXIT_ASK);
-        select_page(PG_CAPTURE);
-        HWND list = GetDlgItem(S.page[PG_CAPTURE], PREF_TOOL_LIST);
-        HWND act_list = GetDlgItem(S.page[PG_CAPTURE], PREF_ACTION_LIST);
+        select_page(PG_TOOLBAR);
+        HWND list = GetDlgItem(S.page[PG_TOOLBAR], PREF_TOOL_LIST);
+        HWND act_list = GetDlgItem(S.page[PG_TOOLBAR], PREF_ACTION_LIST);
         double toolbar_start = now_ms();
         tool_row_fold_toggle(list, 6);
         tool_row_fold_toggle(act_list, TB_ACT_TRANSLATE);
         tool_row_fold_toggle(act_list, TB_ACT_REC);
-        click(PG_CAPTURE, PREF_TOOL_FOLD);
+        click(PG_TOOLBAR, PREF_TOOL_FOLD);
         tool_row_drag(list, 1, 0);
         tool_row_toggle(list, 0);
         tool_row_drag(act_list, 1, 0);
@@ -364,14 +433,14 @@ static void check_switch_latency(void)
     test_daemon = NULL;
     click(PG_GENERAL, IDC_DEBUG_LOG); /* restore debug_log default */
     click(PG_CAPTURE, IDC_EXIT_ASK); /* restore exit_ask default */
-    select_page(PG_CAPTURE);
-    HWND list = GetDlgItem(S.page[PG_CAPTURE], PREF_TOOL_LIST);
-    HWND act_list = GetDlgItem(S.page[PG_CAPTURE], PREF_ACTION_LIST);
+    select_page(PG_TOOLBAR);
+    HWND list = GetDlgItem(S.page[PG_TOOLBAR], PREF_TOOL_LIST);
+    HWND act_list = GetDlgItem(S.page[PG_TOOLBAR], PREF_ACTION_LIST);
     tool_row_toggle(list, 0); /* restore the ellipse and its original position */
     tool_row_drag(list, 0, 1);
     tool_row_toggle(act_list, 0); /* restore save action and its original position */
     tool_row_drag(act_list, 0, 1);
-    click(PG_CAPTURE, PREF_TOOL_FOLD);
+    click(PG_TOOLBAR, PREF_TOOL_FOLD);
     tool_row_fold_toggle(list, 6);
     tool_row_fold_toggle(act_list, TB_ACT_TRANSLATE);
     tool_row_fold_toggle(act_list, TB_ACT_REC);
@@ -472,7 +541,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
             HWND window = lang_dialog_create(inst, IDD_SETTINGS, NULL, main_proc);
             KillTimer(window, PREF_PREPARE_TIMER);
             static const WCHAR *const names[PG_COUNT] = {
-                [PG_GENERAL] = L"general", [PG_CAPTURE] = L"capture", [PG_PIN] = L"pin",
+                [PG_GENERAL] = L"general", [PG_CAPTURE] = L"capture", [PG_TOOLBAR] = L"toolbar", [PG_PIN] = L"pin",
                 [PG_RECORD] = L"record",   [PG_PICKER] = L"picker",   [PG_OCR] = L"ocr",
                 [PG_TRANSLATE] = L"translate", [PG_HOTKEYS] = L"hotkeys", [PG_UPDATE] = L"update",
                 [PG_ABOUT] = L"about"};
@@ -565,6 +634,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
     GetWindowRect(S.viewport, &wr1);
     check(wr1.right - wr1.left == vp0.right - vp0.left, "Restoring preferences window size missed viewport reflow");
     check_toolbar();
+    select_page(PG_CAPTURE);
     HWND privacy_mode = GetDlgItem(S.page[PG_CAPTURE], PREF_PRIVACY_MODE);
     check(SendMessageW(privacy_mode, CB_GETCOUNT, 0, 0) == 2 &&
           SendMessageW(privacy_mode, CB_GETCURSEL, 0, 0) == 0, "Privacy mode should default to keywords");
@@ -626,18 +696,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
     HANDLE locked = CreateFileW(ini, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     check(locked != INVALID_HANDLE_VALUE, "Could not lock the test INI for save-failure checks");
     ToolbarLayout locked_before = S.cfg.toolbar;
-    tool_row_fold_toggle(GetDlgItem(S.page[PG_CAPTURE], PREF_TOOL_LIST), 6);
-    tool_row_fold_toggle(GetDlgItem(S.page[PG_CAPTURE], PREF_ACTION_LIST), TB_ACT_REC);
-    click(PG_CAPTURE, PREF_TOOL_FOLD);
-    tool_row_toggle(GetDlgItem(S.page[PG_CAPTURE], PREF_TOOL_LIST), 1);
-    tool_row_toggle(GetDlgItem(S.page[PG_CAPTURE], PREF_ACTION_LIST), 1);
+    tool_row_fold_toggle(GetDlgItem(S.page[PG_TOOLBAR], PREF_TOOL_LIST), 6);
+    tool_row_fold_toggle(GetDlgItem(S.page[PG_TOOLBAR], PREF_ACTION_LIST), TB_ACT_REC);
+    click(PG_TOOLBAR, PREF_TOOL_FOLD);
+    tool_row_toggle(GetDlgItem(S.page[PG_TOOLBAR], PREF_TOOL_LIST), 1);
+    tool_row_toggle(GetDlgItem(S.page[PG_TOOLBAR], PREF_ACTION_LIST), 1);
     pump();
     check((S.cfg.toolbar.enabled & (1u << T_ELLIPSE)) != 0 &&
           (S.cfg.toolbar.action_enabled & (1u << TB_ACT_SAVE)) != 0 &&
           S.cfg.toolbar.folded == locked_before.folded &&
           S.cfg.toolbar.action_folded == locked_before.action_folded && S.cfg.toolbar.fold,
           "Failed save changed the annotation toolbar");
-    check(IsDlgButtonChecked(S.page[PG_CAPTURE], PREF_TOOL_FOLD) == BST_CHECKED,
+    check(IsDlgButtonChecked(S.page[PG_TOOLBAR], PREF_TOOL_FOLD) == BST_CHECKED,
           "Failed save did not restore the fold toolbar switch");
     choose(PG_GENERAL, IDC_THEME, THEME_LIGHT);
     pump();

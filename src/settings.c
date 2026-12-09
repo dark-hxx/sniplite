@@ -45,8 +45,8 @@ typedef LRESULT(WINAPI *PFN_DefSubclassProc)(HWND, UINT, WPARAM, LPARAM);
 #define WM_APP_OCR_DONE (WM_APP + 26)     /* wParam = OCR_GET_... */
 #define WM_APP_SAVE_FAILED (WM_APP + 27)  /* sniplite.ini could not be written */
 
-enum { PG_GENERAL, PG_CAPTURE, PG_PIN, PG_RECORD, PG_PICKER, PG_OCR, PG_TRANSLATE, PG_HOTKEYS, PG_UPDATE, PG_ABOUT, PG_COUNT };
-static const int kTabLabels[PG_COUNT] = {S_TAB_GENERAL, S_TAB_CAPTURE, S_G_PINS_GROUP, S_P_RECORD, S_P_PICKER,
+enum { PG_GENERAL, PG_CAPTURE, PG_TOOLBAR, PG_PIN, PG_RECORD, PG_PICKER, PG_OCR, PG_TRANSLATE, PG_HOTKEYS, PG_UPDATE, PG_ABOUT, PG_COUNT };
+static const int kTabLabels[PG_COUNT] = {S_TAB_GENERAL, S_TAB_CAPTURE, S_TAB_TOOLBAR, S_G_PINS_GROUP, S_P_RECORD, S_P_PICKER,
                                          S_TAB_OCR, S_TR_TRANSLATE, S_TAB_HOTKEYS, S_TAB_UPDATE,   S_TAB_ABOUT};
 static const WCHAR kViewport[] = L"sniplite.settings.viewport";
 
@@ -59,7 +59,7 @@ static struct {
     int active_page, last_width, page_width[PG_COUNT], page_height[PG_COUNT];
     SIZE natural_window, page_size;
     UINT natural_dpi;
-    int scroll[2], wheel[2];
+    int scroll[2], wheel[2], toolbar_tab;
     bool custom;
     PFN_SetWindowSubclass subclass;
     PFN_DefSubclassProc subclass_default;
@@ -86,6 +86,8 @@ static void hide_tip(void);
 static int pref_alert(const WCHAR *text, bool ask);
 #include "preferences_style.inc"
 static bool apply_toolbar(void);
+static void refresh_toolbar_ui(void);
+static void set_toolbar_tab(int tab);
 static void layout_pages(void);
 static void select_page(int i);
 static void populate_page(int i);
@@ -1187,6 +1189,7 @@ static bool apply_toolbar(void)
     uint64_t mpacked = ((uint64_t)(S.cfg.toolbar.folded >> T_RECT) & ((1ULL << T_LAST) - 1)) |
                        ((uint64_t)(S.cfg.toolbar.action_folded & ((1u << TB_ACT_COUNT) - 1u)) << 16);
     notify_daemon(SETTINGS_TOOLBAR_MORE, (LPARAM)mpacked);
+    refresh_toolbar_ui();
     return true;
 }
 
@@ -1338,8 +1341,6 @@ static void page_command(HWND page, int id, int code, HWND ctl)
     case PREF_TOOL_FOLD:
         S.cfg.toolbar.fold = IsDlgButtonChecked(page, PREF_TOOL_FOLD) == BST_CHECKED;
         apply_toolbar();
-        InvalidateRect(GetDlgItem(page, PREF_TOOL_LIST), NULL, FALSE);
-        InvalidateRect(GetDlgItem(page, PREF_ACTION_LIST), NULL, FALSE);
         break;
     case PREF_TRANSLATE:
         translate_manage(S.dlg);
@@ -1487,10 +1488,6 @@ static void page_command(HWND page, int id, int code, HWND ctl)
                 return;
             }
         } else if (page == S.page[PG_CAPTURE]) {
-            S.cfg.toolbar = d.toolbar;
-            CheckDlgButton(page, PREF_TOOL_FOLD, d.toolbar.fold ? BST_CHECKED : BST_UNCHECKED);
-            InvalidateRect(GetDlgItem(page, PREF_TOOL_LIST), NULL, FALSE);
-            InvalidateRect(GetDlgItem(page, PREF_ACTION_LIST), NULL, FALSE);
             S.cfg.gdi = d.gdi;
             CheckRadioButton(page, IDC_DXGI, IDC_GDI, d.gdi ? IDC_GDI : IDC_DXGI);
             S.cfg.detect = d.detect;
@@ -1510,6 +1507,10 @@ static void page_command(HWND page, int id, int code, HWND ctl)
             EnableWindow(GetDlgItem(page, IDC_APP_TITLE), d.app_name);
             S.cfg.also_save = d.also_save;
             CheckDlgButton(page, IDC_ALSO_SAVE, d.also_save ? BST_CHECKED : BST_UNCHECKED);
+        } else if (page == S.page[PG_TOOLBAR]) {
+            S.cfg.toolbar = d.toolbar;
+            CheckDlgButton(page, PREF_TOOL_FOLD, d.toolbar.fold ? BST_CHECKED : BST_UNCHECKED);
+            refresh_toolbar_ui();
         } else if (page == S.page[PG_PIN]) {
             S.cfg.pin_top = d.pin_top;
             S.cfg.pin_text = d.pin_text;
@@ -2098,7 +2099,7 @@ static LRESULT CALLBACK scroll_control(HWND h, UINT m, WPARAM wp, LPARAM lp, UIN
     }
     if (m == WM_SETFOCUS) {
         int cid = GetDlgCtrlID(h);
-        if (cid != PREF_TOOL_LIST && cid != PREF_ACTION_LIST)
+        if (cid != PREF_TOOL_LIST && cid != PREF_ACTION_LIST && cid != PREF_TOOL_TABS && cid != PREF_TOOL_PREVIEW)
             reveal_control(h);
     }
     if ((m == WM_MOUSEWHEEL || m == WM_MOUSEHWHEEL) && !SendMessageW(h, CB_GETDROPPEDSTATE, 0, 0) && scroll_wheel(m, wp))
@@ -2137,13 +2138,37 @@ static unsigned *list_folded(HWND h)
     return is_action_list(h) ? &S.cfg.toolbar.action_folded : &S.cfg.toolbar.folded;
 }
 
-enum { HIT_ROW = 0, HIT_FOLD = 1, HIT_SWITCH = 2 };
+enum { HIT_ROW = 0, HIT_UP = 1, HIT_DOWN = 2, HIT_SEG_BAR = 3, HIT_SEG_MORE = 4, HIT_SEG_OFF = 5 };
 
 typedef struct {
     int focus_row, hover_row, hover_part, press_row, press_part, drag_src, drag_dst, drag_y, press_y;
     bool dragging;
     ToolbarLayout backup;
 } ToolListState;
+
+static void refresh_toolbar_ui(void)
+{
+    HWND page = S.page[PG_TOOLBAR];
+    if (!page)
+        return;
+    static const int ids[] = {PREF_TOOL_PREVIEW, PREF_TOOL_TABS, PREF_TOOL_LIST, PREF_ACTION_LIST};
+    for (int i = 0; i < COUNTOF(ids); i++) {
+        HWND c = GetDlgItem(page, ids[i]);
+        if (c)
+            InvalidateRect(c, NULL, FALSE);
+    }
+}
+
+static void set_toolbar_tab(int tab)
+{
+    tab = CLAMPI(tab, 0, 1);
+    if (S.toolbar_tab == tab)
+        return;
+    S.toolbar_tab = tab;
+    S.page_width[PG_TOOLBAR] = 0;
+    layout_pages();
+    refresh_toolbar_ui();
+}
 
 static void toollist_split_tip(bool actions, int item, const WCHAR **name, int *nlen, const WCHAR **sc)
 {
@@ -2164,42 +2189,80 @@ static void toollist_split_tip(bool actions, int item, const WCHAR **name, int *
     }
 }
 
-static int toollist_fold_width(HWND h)
+static int toollist_seg_width(HWND h)
 {
-    int w = dip(h, 52);
+    int w = dip(h, 42);
     HDC dc = GetDC(h);
     if (dc) {
-        HGDIOBJ old = SelectObject(dc, style.body);
-        SIZE s1 = {0}, s2 = {0};
-        const WCHAR *a = T(P_TOOL_BAR), *b = T(P_TOOL_MORE);
-        GetTextExtentPoint32W(dc, a, lstrlenW(a), &s1);
-        GetTextExtentPoint32W(dc, b, lstrlenW(b), &s2);
+        HGDIOBJ old = SelectObject(dc, style.nav_sel ? style.nav_sel : style.body);
+        static const int labels[] = {S_P_TOOL_BAR, S_P_TOOL_MORE, S_P_TOOL_OFF, S_P_TOOL_SHOW};
+        int mx = 0;
+        for (int i = 0; i < COUNTOF(labels); i++) {
+            SIZE sz = {0};
+            const WCHAR *t = g_tr[labels[i]];
+            if (t && GetTextExtentPoint32W(dc, t, lstrlenW(t), &sz))
+                mx = MAXI(mx, sz.cx);
+        }
         SelectObject(dc, old);
         ReleaseDC(h, dc);
-        w = MAXI(s1.cx, s2.cx) + dip(h, 18);
+        w = mx + dip(h, 14);
     }
-    return CLAMPI(w, dip(h, 46), dip(h, 84));
+    return CLAMPI(w, dip(h, 38), dip(h, 66));
 }
 
-static RECT toollist_fold_rect(HWND h, RECT row)
+static RECT toollist_track_rect(HWND h, RECT row)
 {
-    int pw = toollist_fold_width(h), ph = dip(h, 24);
-    int right = row.right - dip(h, 53);
+    int nseg = S.cfg.toolbar.fold ? 3 : 2;
+    int sw = toollist_seg_width(h), ph = dip(h, 24), pad = dip(h, 2);
+    int track_w = nseg * sw + pad * 2;
+    int right = row.right - dip(h, 4);
     int top = row.top + (row.bottom - row.top - ph) / 2;
-    return (RECT){right - pw, top, right, top + ph};
+    return (RECT){right - track_w, top, right, top + ph};
 }
 
-static int toollist_hit_part(HWND h, int x)
+static RECT toollist_seg_rect(HWND h, RECT row, int seg_index)
+{
+    RECT tr = toollist_track_rect(h, row);
+    int sw = toollist_seg_width(h), pad = dip(h, 2);
+    return (RECT){tr.left + pad + seg_index * sw, tr.top + pad, tr.left + pad + (seg_index + 1) * sw, tr.bottom - pad};
+}
+
+static RECT toollist_arrow_rect(HWND h, RECT row, bool down)
+{
+    RECT tr = toollist_track_rect(h, row);
+    int bw = dip(h, 22), gap = dip(h, 3), right = tr.left - dip(h, 8);
+    int top = row.top + (row.bottom - row.top - bw) / 2;
+    int x1 = down ? right : right - bw - gap;
+    return (RECT){x1 - bw, top, x1, top + bw};
+}
+
+static int toollist_hit_part(HWND h, int row, int x)
 {
     RECT rc;
     GetClientRect(h, &rc);
-    if (x >= rc.right - dip(h, 51))
-        return HIT_SWITCH;
+    RECT r = {0, 0, rc.right, dip(h, 38)};
+    RECT sb = toollist_seg_rect(h, r, 0);
+    if (x >= sb.left && x <= sb.right)
+        return HIT_SEG_BAR;
     if (S.cfg.toolbar.fold) {
-        RECT fr = toollist_fold_rect(h, (RECT){0, 0, rc.right, dip(h, 40)});
-        if (x >= fr.left - dip(h, 2) && x <= fr.right + dip(h, 2))
-            return HIT_FOLD;
+        RECT sm = toollist_seg_rect(h, r, 1);
+        if (x >= sm.left && x <= sm.right)
+            return HIT_SEG_MORE;
+        RECT so = toollist_seg_rect(h, r, 2);
+        if (x >= so.left && x <= so.right)
+            return HIT_SEG_OFF;
+    } else {
+        RECT so = toollist_seg_rect(h, r, 1);
+        if (x >= so.left && x <= so.right)
+            return HIT_SEG_OFF;
     }
+    int count = list_count(h);
+    RECT au = toollist_arrow_rect(h, r, false);
+    if (row > 0 && x >= au.left && x <= au.right)
+        return HIT_UP;
+    RECT ad = toollist_arrow_rect(h, r, true);
+    if (row >= 0 && row < count - 1 && x >= ad.left && x <= ad.right)
+        return HIT_DOWN;
     return HIT_ROW;
 }
 
@@ -2210,7 +2273,7 @@ static void reveal_tool_row(HWND h, int row)
     RECT view;
     if (!GetClientRect(S.viewport, &view))
         return;
-    int rh = MAXI(1, dip(h, 40));
+    int rh = MAXI(1, dip(h, 38));
     RECT r = {0, row * rh, 1, (row + 1) * rh};
     MapWindowPoints(h, S.viewport, (POINT *)&r, 2);
     SCROLLINFO info;
@@ -2221,11 +2284,57 @@ static void reveal_tool_row(HWND h, int row)
     }
 }
 
-static void draw_tool_row(HWND h, HDC dc, RECT row, bool actions, int item, bool enabled, bool folded, bool hovered,
-                          bool fold_hot, bool lifted, bool focused)
+static void toollist_set_part(HWND h, int row, int part)
+{
+    int count = list_count(h);
+    if (row < 0 || row >= count)
+        return;
+    int item = list_order(h)[row];
+    unsigned bit = 1u << item;
+    if (part == HIT_SEG_BAR) {
+        *list_enabled(h) |= bit;
+        if (S.cfg.toolbar.fold)
+            *list_folded(h) &= ~bit;
+    } else if (part == HIT_SEG_MORE && S.cfg.toolbar.fold) {
+        *list_enabled(h) |= bit;
+        *list_folded(h) |= bit;
+    } else if (part == HIT_SEG_OFF) {
+        *list_enabled(h) &= ~bit;
+    } else if (part == HIT_UP || part == HIT_DOWN) {
+        int next = part == HIT_UP ? row - 1 : row + 1;
+        if (next < 0 || next >= count)
+            return;
+        uint8_t *ord = list_order(h);
+        uint8_t tmp = ord[row];
+        ord[row] = ord[next];
+        ord[next] = tmp;
+        ToolListState *st = (ToolListState *)GetWindowLongPtrW(h, GWLP_USERDATA);
+        if (st)
+            st->focus_row = next;
+    } else {
+        return;
+    }
+    apply_toolbar();
+}
+
+static void draw_micro_chevron(HWND h, RECT box, bool down, COLORREF c)
+{
+    float cx = (box.left + box.right) * 0.5f;
+    float cy = (box.top + box.bottom) * 0.5f;
+    float dx = (float)dip(h, 3.5);
+    float dy = (float)dip(h, 2);
+    float w = MAXI(1.2f, dip(h, 14) / 10.f);
+    float y0 = down ? cy - dy : cy + dy;
+    float y1 = down ? cy + dy : cy - dy;
+    px_line(cx - dx, y0, cx, y1, w, c);
+    px_line(cx, y1, cx + dx, y0, w, c);
+}
+
+static void draw_tool_row(HWND h, HDC dc, RECT row, int row_idx, int count, bool actions, int item, bool enabled,
+                          bool folded, bool hovered, int hover_part, bool lifted, bool focused)
 {
     COLORREF bg = lifted  ? tone(style.card, style.ink, style.dark ? 22 : 12)
-                : hovered ? tone(style.card, style.ink, style.dark ? 12 : 8)
+                : hovered ? tone(style.card, style.ink, style.dark ? 12 : 7)
                           : style.card;
     if (lifted || hovered)
         px_round((float)row.left, (float)row.top + 1.f, (float)row.right, (float)row.bottom - 1.f, (float)dip(h, 6), bg);
@@ -2233,9 +2342,9 @@ static void draw_tool_row(HWND h, HDC dc, RECT row, bool actions, int item, bool
         px_shape((float)row.left, (float)row.top + 1.f, (float)row.right, (float)row.bottom - 1.f, (float)dip(h, 6), 1.f,
                  style.line);
 
-    float dr = MAXI(1.0f, (float)dip(h, 12) / 10.f);
+    float dr = MAXI(1.0f, (float)dip(h, 11) / 10.f);
     float gy = (row.top + row.bottom) * 0.5f;
-    COLORREF grip = enabled ? tone(bg, style.muted, 210) : tone(bg, style.muted, 140);
+    COLORREF grip = enabled ? tone(bg, style.muted, hovered ? 230 : 150) : tone(bg, style.muted, 110);
     for (int rr = -1; rr <= 1; rr++) {
         float cy = gy + (float)(rr * dip(h, 4));
         for (int cc = 0; cc < 2; cc++) {
@@ -2244,43 +2353,73 @@ static void draw_tool_row(HWND h, HDC dc, RECT row, bool actions, int item, bool
         }
     }
 
-    int isz = dip(h, 16), ix = row.left + dip(h, 20);
+    int well = dip(h, 26), wx = row.left + dip(h, 18);
+    int wy = row.top + (row.bottom - row.top - well) / 2;
+    COLORREF well_bg = tone(bg, style.ink, style.dark ? 14 : 6);
+    px_round((float)wx, (float)wy, (float)(wx + well), (float)(wy + well), (float)dip(h, 6), well_bg);
+    int isz = dip(h, 16), ix = wx + (well - isz) / 2;
     RECT ibox = {ix, row.top, ix + isz, row.bottom};
     int icon = actions ? IC_UNDO + (kActionBtns[item] - B_UNDO) : IC_RECT + item - T_RECT;
     pref_icon(ibox, icon, enabled ? style.ink : style.muted);
 
-    int sw_pad = dip(h, 3);
-    RECT sw_rc = {row.left, row.top, row.right - sw_pad, row.bottom};
-    draw_switch(h, sw_rc, enabled, true, bg);
+    bool fold_on = S.cfg.toolbar.fold;
+    RECT tr = toollist_track_rect(h, row);
+    float tr_r = (float)dip(h, 6);
+    COLORREF tr_bg = tone(bg, style.ink, style.dark ? 16 : 8);
+    px_round((float)tr.left, (float)tr.top, (float)tr.right, (float)tr.bottom, tr_r, tr_bg);
+    px_shape((float)tr.left, (float)tr.top, (float)tr.right, (float)tr.bottom, tr_r, 1.f, style.line);
 
-    bool show_fold = S.cfg.toolbar.fold;
-    RECT fr = {0};
-    COLORREF pill_txt = style.muted;
-    if (show_fold) {
-        fr = toollist_fold_rect(h, row);
-        COLORREF pill_bg, pill_bd;
-        if (!enabled) {
-            pill_bg = tone(bg, style.ink, style.dark ? 10 : 6);
-            pill_bd = tone(bg, style.line, 160);
-            pill_txt = style.muted;
-        } else if (!folded) {
-            pill_bg = tone(bg, style.accent, style.dark ? (fold_hot ? 66 : 48) : (fold_hot ? 38 : 24));
-            pill_bd = style.high ? style.ink : tone(bg, style.accent, style.dark ? 110 : 90);
-            pill_txt = style.high ? style.ink : (style.dark ? tone(style.ink, style.accent, 140) : style.accent);
-        } else {
-            pill_bg = tone(bg, style.ink, style.dark ? (fold_hot ? 28 : 16) : (fold_hot ? 18 : 10));
-            pill_bd = style.line;
-            pill_txt = fold_hot ? style.ink : style.muted;
-        }
-        float pr = (float)dip(h, 12);
-        px_round((float)fr.left, (float)fr.top, (float)fr.right, (float)fr.bottom, pr, pill_bg);
-        px_shape((float)fr.left, (float)fr.top, (float)fr.right, (float)fr.bottom, pr, 1.f, pill_bd);
-    }
-
-    int tx0 = ix + isz + dip(h, 10);
-    int tx1 = show_fold ? fr.left - dip(h, 10) : row.right - sw_pad - dip(h, 40) - dip(h, 12);
+    int active_seg = !enabled ? (fold_on ? 2 : 1) : (fold_on && folded) ? 1 : 0;
+    int nseg = fold_on ? 3 : 2;
+    const WCHAR *seg_txt[3] = {
+        fold_on ? T(P_TOOL_BAR) : T(P_TOOL_SHOW),
+        fold_on ? T(P_TOOL_MORE) : T(P_TOOL_OFF),
+        T(P_TOOL_OFF),
+    };
+    const int seg_parts[3] = {HIT_SEG_BAR, fold_on ? HIT_SEG_MORE : HIT_SEG_OFF, HIT_SEG_OFF};
     HGDIOBJ old = SelectObject(dc, style.body);
     SetBkMode(dc, TRANSPARENT);
+    for (int s = 0; s < nseg; s++) {
+        RECT sr = toollist_seg_rect(h, row, s);
+        bool is_act = s == active_seg;
+        bool is_hot = hovered && hover_part == seg_parts[s];
+        float seg_r = (float)dip(h, 4);
+        COLORREF fg = style.muted;
+        if (is_act) {
+            COLORREF s_bg = s == 0 ? (style.high ? style.ink : style.accent)
+                          : (fold_on && s == 1) ? style.card
+                          : tone(bg, style.ink, style.dark ? 34 : 20);
+            px_round((float)sr.left, (float)sr.top, (float)sr.right, (float)sr.bottom, seg_r, s_bg);
+            if (fold_on && s == 1)
+                px_shape((float)sr.left, (float)sr.top, (float)sr.right, (float)sr.bottom, seg_r, 1.f, style.line);
+            fg = s == 0 ? (style.high ? style.paper : style.on_accent) : style.ink;
+        } else if (is_hot) {
+            px_round((float)sr.left, (float)sr.top, (float)sr.right, (float)sr.bottom, seg_r,
+                     tone(tr_bg, style.ink, style.dark ? 16 : 10));
+            fg = style.ink;
+        }
+        SelectObject(dc, is_act && style.nav_sel ? style.nav_sel : style.body);
+        SetTextColor(dc, fg);
+        DrawTextW(dc, seg_txt[s], -1, &sr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+
+    RECT au = toollist_arrow_rect(h, row, false);
+    RECT ad = toollist_arrow_rect(h, row, true);
+    if ((hovered || focused) && !lifted) {
+        for (int b = 0; b < 2; b++) {
+            RECT br = b == 0 ? au : ad;
+            bool can = b == 0 ? (row_idx > 0) : (row_idx < count - 1);
+            bool bhot = can && hovered && hover_part == (b == 0 ? HIT_UP : HIT_DOWN);
+            COLORREF bbg = bhot ? tone(style.card, style.ink, style.dark ? 22 : 12) : style.card;
+            px_round((float)br.left, (float)br.top, (float)br.right, (float)br.bottom, (float)dip(h, 5), bbg);
+            px_shape((float)br.left, (float)br.top, (float)br.right, (float)br.bottom, (float)dip(h, 5), 1.f, style.line);
+            draw_micro_chevron(h, br, b == 1, can ? (bhot ? style.ink : style.muted) : tone(bbg, style.muted, 90));
+        }
+    }
+
+    SelectObject(dc, style.body);
+    int tx0 = wx + well + dip(h, 10);
+    int tx1 = au.left - dip(h, 8);
     if (tx1 > tx0) {
         const WCHAR *name, *sc;
         int nlen;
@@ -2291,20 +2430,15 @@ static void draw_tool_row(HWND h, HDC dc, RECT row, bool actions, int item, bool
             if (GetTextExtentPoint32W(dc, sc, lstrlenW(sc), &sz))
                 sc_w = sz.cx;
         }
-        bool show_sc = sc && (tx1 - tx0 >= sc_w + dip(h, 64));
+        bool show_sc = sc && (tx1 - tx0 >= sc_w + dip(h, 72));
         RECT nr = {tx0, row.top, tx1 - (show_sc ? sc_w + dip(h, 10) : 0), row.bottom};
         SetTextColor(dc, enabled ? style.ink : style.muted);
         DrawTextW(dc, name, nlen, &nr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
         if (show_sc) {
             RECT sr = {tx1 - sc_w, row.top, tx1, row.bottom};
-            SetTextColor(dc, style.muted);
+            SetTextColor(dc, enabled ? style.muted : tone(bg, style.muted, 130));
             DrawTextW(dc, sc, -1, &sr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }
-    }
-    if (show_fold) {
-        SetTextColor(dc, pill_txt);
-        DrawTextW(dc, folded ? T(P_TOOL_MORE) : T(P_TOOL_BAR), -1, &fr,
-                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     }
     SelectObject(dc, old);
     if (focused)
@@ -2322,7 +2456,7 @@ static void draw_tool_list(HWND h, HDC dc)
     if (!st)
         return;
 
-    int rh = MAXI(1, dip(h, 40));
+    int rh = MAXI(1, dip(h, 38));
     bool actions = is_action_list(h);
     int count = actions ? TB_ACT_COUNT : T_LAST;
     const uint8_t *src_order = list_order(h);
@@ -2357,8 +2491,8 @@ static void draw_tool_list(HWND h, HDC dc)
         bool en = (en_mask & (1u << item)) != 0;
         bool fd = (fold_mask & (1u << item)) != 0;
         bool hov = !st->dragging && st->hover_row == i;
-        bool fhot = hov && st->hover_part == HIT_FOLD;
-        draw_tool_row(h, dc, row, actions, item, en, fd, hov, fhot, false, show_key && st->focus_row == i);
+        draw_tool_row(h, dc, row, i, count, actions, item, en, fd, hov, hov ? st->hover_part : HIT_ROW, false,
+                      show_key && st->focus_row == i);
     }
 
     if (st->dragging && dragged_item >= 0) {
@@ -2366,7 +2500,7 @@ static void draw_tool_list(HWND h, HDC dc)
         RECT row = {0, top, rc.right, top + rh};
         bool en = (en_mask & (1u << dragged_item)) != 0;
         bool fd = (fold_mask & (1u << dragged_item)) != 0;
-        draw_tool_row(h, dc, row, actions, dragged_item, en, fd, true, false, true, false);
+        draw_tool_row(h, dc, row, st->drag_dst, count, actions, dragged_item, en, fd, true, HIT_ROW, true, false);
     }
 }
 
@@ -2377,6 +2511,7 @@ static LRESULT CALLBACK toollist_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         st = mem_alloc(sizeof *st);
         if (!st)
             return FALSE;
+        memset(st, 0, sizeof *st);
         st->hover_row = st->press_row = st->drag_src = st->drag_dst = -1;
         st->hover_part = st->press_part = HIT_ROW;
         SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)st);
@@ -2385,7 +2520,7 @@ static LRESULT CALLBACK toollist_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     if (!st)
         return DefWindowProcW(h, m, wp, lp);
 
-    int rh = MAXI(1, dip(h, 40));
+    int rh = MAXI(1, dip(h, 38));
     int count = list_count(h);
     track_key_focus(m, wp);
     switch (m) {
@@ -2409,7 +2544,9 @@ static LRESULT CALLBACK toollist_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             POINT p;
             GetCursorPos(&p);
             ScreenToClient(h, &p);
-            SetCursor(LoadCursorW(NULL, st->dragging ? IDC_SIZENS : toollist_hit_part(h, p.x) != HIT_ROW ? IDC_HAND : IDC_ARROW));
+            int at = (p.y >= 0 && p.y < count * rh) ? p.y / rh : -1;
+            int part = at >= 0 ? toollist_hit_part(h, at, p.x) : HIT_ROW;
+            SetCursor(LoadCursorW(NULL, st->dragging ? IDC_SIZENS : part != HIT_ROW ? IDC_HAND : IDC_ARROW));
             return TRUE;
         }
         break;
@@ -2441,7 +2578,7 @@ static LRESULT CALLBACK toollist_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         st->press_row = row;
         st->press_y = p.y;
         st->drag_y = p.y;
-        st->press_part = toollist_hit_part(h, p.x);
+        st->press_part = toollist_hit_part(h, row, p.x);
         st->dragging = false;
         SetCapture(h);
         InvalidateRect(h, NULL, FALSE);
@@ -2466,7 +2603,7 @@ static LRESULT CALLBACK toollist_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             }
         }
         int at = (p.y >= 0 && p.y < count * rh) ? p.y / rh : -1;
-        int part = at >= 0 ? toollist_hit_part(h, p.x) : HIT_ROW;
+        int part = at >= 0 ? toollist_hit_part(h, at, p.x) : HIT_ROW;
         if (at != st->hover_row || part != st->hover_part) {
             st->hover_row = at;
             st->hover_part = part;
@@ -2542,16 +2679,8 @@ static LRESULT CALLBACK toollist_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             ReleaseCapture();
         if (was_part != HIT_ROW && was_row >= 0 && was_row < count) {
             int at = p.y < 0 ? -1 : p.y / rh;
-            if (at == was_row && toollist_hit_part(h, p.x) == was_part) {
-                int item = list_order(h)[was_row];
-                if (was_part == HIT_SWITCH) {
-                    *list_enabled(h) ^= 1u << item;
-                    apply_toolbar();
-                } else if (was_part == HIT_FOLD && S.cfg.toolbar.fold) {
-                    *list_folded(h) ^= 1u << item;
-                    apply_toolbar();
-                }
-            }
+            if (at == was_row && toollist_hit_part(h, at, p.x) == was_part)
+                toollist_set_part(h, was_row, was_part);
         }
         InvalidateRect(h, NULL, FALSE);
         return 0;
@@ -2587,12 +2716,7 @@ static LRESULT CALLBACK toollist_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             int next = CLAMPI(st->focus_row + dir, 0, count - 1);
             bool alt = (m == WM_SYSKEYDOWN && (lp & (1L << 29))) || GetKeyState(VK_MENU) < 0;
             if (alt && next != st->focus_row) {
-                uint8_t *ord = list_order(h);
-                uint8_t tmp = ord[st->focus_row];
-                ord[st->focus_row] = ord[next];
-                ord[next] = tmp;
-                st->focus_row = next;
-                apply_toolbar();
+                toollist_set_part(h, st->focus_row, dir < 0 ? HIT_UP : HIT_DOWN);
             } else {
                 st->focus_row = next;
             }
@@ -2602,18 +2726,496 @@ static LRESULT CALLBACK toollist_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             InvalidateRect(h, NULL, FALSE);
             return 0;
         }
+        if (wp == VK_LEFT || wp == VK_RIGHT) {
+            int item = list_order(h)[st->focus_row];
+            unsigned bit = 1u << item;
+            bool en = (*list_enabled(h) & bit) != 0;
+            bool fd = (*list_folded(h) & bit) != 0;
+            bool fold_on = S.cfg.toolbar.fold;
+            int cur = !en ? (fold_on ? 2 : 1) : (fold_on && fd) ? 1 : 0;
+            int next = CLAMPI(cur + (wp == VK_LEFT ? -1 : 1), 0, fold_on ? 2 : 1);
+            int part = next == 0 ? HIT_SEG_BAR : (fold_on && next == 1) ? HIT_SEG_MORE : HIT_SEG_OFF;
+            toollist_set_part(h, st->focus_row, part);
+            style.key_focus = true;
+            SendMessageW(S.dlg, WM_CHANGEUISTATE, MAKEWPARAM(UIS_CLEAR, UISF_HIDEFOCUS), 0);
+            InvalidateRect(h, NULL, FALSE);
+            return 0;
+        }
         if (wp == VK_SPACE && !st->dragging) {
             int item = list_order(h)[st->focus_row];
+            unsigned bit = 1u << item;
             if (S.cfg.toolbar.fold && GetKeyState(VK_SHIFT) < 0)
-                *list_folded(h) ^= 1u << item;
+                toollist_set_part(h, st->focus_row, (*list_folded(h) & bit) ? HIT_SEG_BAR : HIT_SEG_MORE);
             else
-                *list_enabled(h) ^= 1u << item;
-            apply_toolbar();
+                toollist_set_part(h, st->focus_row, (*list_enabled(h) & bit) ? HIT_SEG_OFF : HIT_SEG_BAR);
             InvalidateRect(h, NULL, FALSE);
             return 0;
         }
         break;
     }
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+
+typedef struct {
+    int hover_idx;
+    int nslots;
+    struct {
+        RECT rc;
+        bool actions;
+        uint8_t item;
+    } slots[T_LAST + TB_ACT_COUNT];
+} ToolPreviewState;
+
+static void draw_three_dots(HWND h, RECT box, COLORREF c)
+{
+    float r = MAXI(1.1f, (float)dip(h, 13) / 10.f);
+    float cy = (box.top + box.bottom) * 0.5f;
+    float cx = (box.left + box.right) * 0.5f;
+    float step = (float)dip(h, 4);
+    for (int d = -1; d <= 1; d++) {
+        float x = cx + (float)d * step;
+        px_round(x - r, cy - r, x + r, cy + r, r, c);
+    }
+}
+
+static void draw_tool_preview(HWND h, HDC dc)
+{
+    ToolPreviewState *st = (ToolPreviewState *)GetWindowLongPtrW(h, GWLP_USERDATA);
+    RECT rc;
+    GetClientRect(h, &rc);
+    SetDCBrushColor(dc, style.card);
+    FillRect(dc, &rc, GetStockObject(DC_BRUSH));
+    if (!st)
+        return;
+
+    st->nslots = 0;
+    COLORREF stage_bg = tone(style.card, style.ink, style.dark ? 16 : 6);
+    float rad = (float)dip(h, 8);
+    px_round((float)rc.left, (float)rc.top, (float)rc.right, (float)rc.bottom, rad, stage_bg);
+    px_shape((float)rc.left, (float)rc.top, (float)rc.right, (float)rc.bottom, rad, 1.f, style.line);
+
+    bool fold_on = S.cfg.toolbar.fold;
+    uint8_t bar_tools[T_LAST], bar_acts[TB_ACT_COUNT], more_items[T_LAST + TB_ACT_COUNT];
+    bool more_act[T_LAST + TB_ACT_COUNT];
+    int n_bt = 0, n_ba = 0, n_more = 0;
+    bool has_save = false;
+
+    for (int i = 0; i < T_LAST; i++) {
+        uint8_t t = S.cfg.toolbar.order[i];
+        unsigned bit = 1u << t;
+        if (!(S.cfg.toolbar.enabled & bit))
+            continue;
+        if (fold_on && (S.cfg.toolbar.folded & bit)) {
+            more_items[n_more] = t;
+            more_act[n_more++] = false;
+        } else {
+            bar_tools[n_bt++] = t;
+        }
+    }
+    for (int i = 0; i < TB_ACT_COUNT; i++) {
+        uint8_t a = S.cfg.toolbar.action_order[i];
+        unsigned bit = 1u << a;
+        if (!(S.cfg.toolbar.action_enabled & bit))
+            continue;
+        if (fold_on && (S.cfg.toolbar.action_folded & bit)) {
+            more_items[n_more] = a;
+            more_act[n_more++] = true;
+        } else if (a == TB_ACT_SAVE) {
+            has_save = true;
+        } else {
+            bar_acts[n_ba++] = a;
+        }
+    }
+
+    /* Main bar button count + separators */
+    int n_seps = (n_bt > 0 ? 1 : 0) + ((n_ba > 0 || n_more > 0) ? 1 : 0) + 1;
+    int n_btns = n_bt + 2 /* undo/redo */ + n_ba + (n_more > 0 ? 1 : 0) + (has_save ? 1 : 0) + 2 /* close/ok */;
+    int avail = MAXI(dip(h, 80), (rc.right - rc.left) - dip(h, 24));
+    int bs = dip(h, 24), sep_w = dip(h, 7), pad_x = dip(h, 8);
+    while (bs > dip(h, 14) && n_btns * bs + n_seps * sep_w + 2 * pad_x > avail)
+        bs--;
+    int bh = dip(h, 34);
+    int bar_w = MINI(avail + dip(h, 8), n_btns * bs + n_seps * sep_w + 2 * pad_x);
+    int x = (rc.left + rc.right - bar_w) / 2;
+    int mh = dip(h, 28);
+    int total_h = n_more > 0 ? bh + dip(h, 8) + mh : bh;
+    int bar_y = rc.top + ((rc.bottom - rc.top) - total_h) / 2;
+
+    px_round((float)x, (float)bar_y, (float)(x + bar_w), (float)(bar_y + bh), rad, style.card);
+    px_shape((float)x, (float)bar_y, (float)(x + bar_w), (float)(bar_y + bh), rad, 1.f, style.line);
+
+    int cx = x + pad_x;
+    int isz = CLAMPI(bs - dip(h, 9), dip(h, 10), dip(h, 15));
+    int iy = bar_y + (bh - bs) / 2;
+    COLORREF hot_bg = tone(style.card, style.ink, style.dark ? 22 : 12);
+
+    for (int i = 0; i < n_bt; i++) {
+        RECT br = {cx, iy, cx + bs, iy + bs};
+        int si = st->nslots;
+        if (si < COUNTOF(st->slots)) {
+            st->slots[si].rc = br;
+            st->slots[si].actions = false;
+            st->slots[si].item = bar_tools[i];
+            st->nslots++;
+        }
+        if (st->hover_idx == si)
+            px_round((float)br.left + 1.f, (float)br.top + 1.f, (float)br.right - 1.f, (float)br.bottom - 1.f,
+                     (float)dip(h, 5), hot_bg);
+        RECT ib = {br.left + (bs - isz) / 2, br.top, br.left + (bs + isz) / 2, br.bottom};
+        pref_icon(ib, IC_RECT + bar_tools[i] - T_RECT, style.ink);
+        cx += bs;
+    }
+    if (n_bt > 0) {
+        int sx = cx + sep_w / 2;
+        SetDCBrushColor(dc, style.line);
+        FillRect(dc, &(RECT){sx, bar_y + dip(h, 7), sx + 1, bar_y + bh - dip(h, 7)}, GetStockObject(DC_BRUSH));
+        cx += sep_w;
+    }
+    for (int u = 0; u < 2; u++) {
+        RECT br = {cx, iy, cx + bs, iy + bs};
+        RECT ib = {br.left + (bs - isz) / 2, br.top, br.left + (bs + isz) / 2, br.bottom};
+        pref_icon(ib, u == 0 ? IC_UNDO : IC_REDO, style.muted);
+        cx += bs;
+    }
+    if (n_ba > 0 || n_more > 0) {
+        int sx = cx + sep_w / 2;
+        SetDCBrushColor(dc, style.line);
+        FillRect(dc, &(RECT){sx, bar_y + dip(h, 7), sx + 1, bar_y + bh - dip(h, 7)}, GetStockObject(DC_BRUSH));
+        cx += sep_w;
+        for (int i = 0; i < n_ba; i++) {
+            RECT br = {cx, iy, cx + bs, iy + bs};
+            int si = st->nslots;
+            if (si < COUNTOF(st->slots)) {
+                st->slots[si].rc = br;
+                st->slots[si].actions = true;
+                st->slots[si].item = bar_acts[i];
+                st->nslots++;
+            }
+            if (st->hover_idx == si)
+                px_round((float)br.left + 1.f, (float)br.top + 1.f, (float)br.right - 1.f, (float)br.bottom - 1.f,
+                         (float)dip(h, 5), hot_bg);
+            RECT ib = {br.left + (bs - isz) / 2, br.top, br.left + (bs + isz) / 2, br.bottom};
+            pref_icon(ib, IC_UNDO + (kActionBtns[bar_acts[i]] - B_UNDO), style.ink);
+            cx += bs;
+        }
+        if (n_more > 0) {
+            RECT br = {cx, iy, cx + bs, iy + bs};
+            px_round((float)br.left + 1.f, (float)br.top + 1.f, (float)br.right - 1.f, (float)br.bottom - 1.f,
+                     (float)dip(h, 5), tone(style.card, style.accent, style.dark ? 36 : 22));
+            draw_three_dots(h, br, style.high ? style.ink : style.accent);
+            cx += bs;
+        }
+    }
+    {
+        int sx = cx + sep_w / 2;
+        SetDCBrushColor(dc, style.line);
+        FillRect(dc, &(RECT){sx, bar_y + dip(h, 7), sx + 1, bar_y + bh - dip(h, 7)}, GetStockObject(DC_BRUSH));
+        cx += sep_w;
+        if (has_save) {
+            RECT br = {cx, iy, cx + bs, iy + bs};
+            int si = st->nslots;
+            if (si < COUNTOF(st->slots)) {
+                st->slots[si].rc = br;
+                st->slots[si].actions = true;
+                st->slots[si].item = TB_ACT_SAVE;
+                st->nslots++;
+            }
+            if (st->hover_idx == si)
+                px_round((float)br.left + 1.f, (float)br.top + 1.f, (float)br.right - 1.f, (float)br.bottom - 1.f,
+                         (float)dip(h, 5), hot_bg);
+            RECT ib = {br.left + (bs - isz) / 2, br.top, br.left + (bs + isz) / 2, br.bottom};
+            pref_icon(ib, IC_SAVE, style.ink);
+            cx += bs;
+        }
+        for (int e = 0; e < 2; e++) {
+            RECT br = {cx, iy, cx + bs, iy + bs};
+            RECT ib = {br.left + (bs - isz) / 2, br.top, br.left + (bs + isz) / 2, br.bottom};
+            pref_icon(ib, e == 0 ? IC_CLOSE : IC_OK, e == 1 ? (style.high ? style.ink : style.accent) : style.muted);
+            cx += bs;
+        }
+    }
+
+    if (n_more > 0) {
+        int m_bs = dip(h, 22), m_pad = dip(h, 8);
+        while (m_bs > dip(h, 13) && (n_more + 1) * m_bs + 2 * m_pad > avail)
+            m_bs--;
+        int mw = MINI(avail + dip(h, 8), (n_more + 1) * m_bs + 2 * m_pad);
+        int mx = (rc.left + rc.right - mw) / 2;
+        int my = bar_y + bh + dip(h, 8);
+        px_round((float)mx, (float)my, (float)(mx + mw), (float)(my + mh), (float)dip(h, 7), style.card);
+        px_shape((float)mx, (float)my, (float)(mx + mw), (float)(my + mh), (float)dip(h, 7), 1.f, style.line);
+
+        int mcx = mx + m_pad, miy = my + (mh - m_bs) / 2;
+        int misz = CLAMPI(m_bs - dip(h, 8), dip(h, 10), dip(h, 13));
+        draw_three_dots(h, (RECT){mcx, miy, mcx + m_bs, miy + m_bs}, style.high ? style.ink : style.accent);
+        mcx += m_bs;
+        for (int i = 0; i < n_more; i++) {
+            RECT br = {mcx, miy, mcx + m_bs, miy + m_bs};
+            int si = st->nslots;
+            if (si < COUNTOF(st->slots)) {
+                st->slots[si].rc = br;
+                st->slots[si].actions = more_act[i];
+                st->slots[si].item = more_items[i];
+                st->nslots++;
+            }
+            if (st->hover_idx == si)
+                px_round((float)br.left + 1.f, (float)br.top + 1.f, (float)br.right - 1.f, (float)br.bottom - 1.f,
+                         (float)dip(h, 5), hot_bg);
+            RECT ib = {br.left + (m_bs - misz) / 2, br.top, br.left + (m_bs + misz) / 2, br.bottom};
+            int ic = more_act[i] ? IC_UNDO + (kActionBtns[more_items[i]] - B_UNDO) : IC_RECT + more_items[i] - T_RECT;
+            pref_icon(ib, ic, style.ink);
+            mcx += m_bs;
+        }
+    }
+}
+
+static LRESULT CALLBACK toolpreview_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+{
+    ToolPreviewState *st = (ToolPreviewState *)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (m == WM_NCCREATE) {
+        st = mem_alloc(sizeof *st);
+        if (!st)
+            return FALSE;
+        memset(st, 0, sizeof *st);
+        st->hover_idx = -1;
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)st);
+        return TRUE;
+    }
+    if (!st)
+        return DefWindowProcW(h, m, wp, lp);
+    switch (m) {
+    case WM_NCDESTROY:
+        SetWindowLongPtrW(h, GWLP_USERDATA, 0);
+        mem_free(st);
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+    case WM_PRINTCLIENT: {
+        PAINTSTRUCT ps;
+        HDC dc = m == WM_PAINT ? BeginPaint(h, &ps) : (HDC)wp;
+        paint_control(h, dc, draw_tool_preview);
+        if (m == WM_PAINT)
+            EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT && (HWND)wp == h) {
+            SetCursor(LoadCursorW(NULL, st->hover_idx >= 0 ? IDC_HAND : IDC_ARROW));
+            return TRUE;
+        }
+        break;
+    case WM_MOUSEMOVE: {
+        POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        int hit = -1;
+        for (int i = 0; i < st->nslots; i++)
+            if (PtInRect(&st->slots[i].rc, p)) {
+                hit = i;
+                break;
+            }
+        if (hit != st->hover_idx) {
+            st->hover_idx = hit;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0};
+        TrackMouseEvent(&t);
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        if (st->hover_idx != -1) {
+            st->hover_idx = -1;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        return 0;
+    case WM_LBUTTONUP: {
+        POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        for (int i = 0; i < st->nslots; i++) {
+            if (PtInRect(&st->slots[i].rc, p)) {
+                bool actions = st->slots[i].actions;
+                uint8_t item = st->slots[i].item;
+                set_toolbar_tab(actions ? 1 : 0);
+                HWND page = S.page[PG_TOOLBAR];
+                HWND list = page ? GetDlgItem(page, actions ? PREF_ACTION_LIST : PREF_TOOL_LIST) : NULL;
+                if (list) {
+                    const uint8_t *ord = list_order(list);
+                    int cnt = list_count(list), row = 0;
+                    for (int k = 0; k < cnt; k++)
+                        if (ord[k] == item) {
+                            row = k;
+                            break;
+                        }
+                    ToolListState *lst = (ToolListState *)GetWindowLongPtrW(list, GWLP_USERDATA);
+                    if (lst)
+                        lst->focus_row = row;
+                    style.key_focus = true;
+                    SendMessageW(S.dlg, WM_CHANGEUISTATE, MAKEWPARAM(UIS_CLEAR, UISF_HIDEFOCUS), 0);
+                    SetFocus(list);
+                    reveal_tool_row(list, row);
+                    InvalidateRect(list, NULL, FALSE);
+                }
+                break;
+            }
+        }
+        return 0;
+    }
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+
+typedef struct {
+    int hover;
+} ToolTabsState;
+
+static void toolbar_tab_counts(bool actions, int *bar_cnt, int *more_cnt, int *en_cnt)
+{
+    int cnt = actions ? TB_ACT_COUNT : T_LAST;
+    unsigned en = actions ? S.cfg.toolbar.action_enabled : S.cfg.toolbar.enabled;
+    unsigned fd = actions ? S.cfg.toolbar.action_folded : S.cfg.toolbar.folded;
+    int b = 0, m = 0, e = 0;
+    for (int i = 0; i < cnt; i++) {
+        unsigned bit = 1u << (actions ? i : i + T_RECT);
+        if (!(en & bit))
+            continue;
+        e++;
+        if (S.cfg.toolbar.fold && (fd & bit))
+            m++;
+        else
+            b++;
+    }
+    *bar_cnt = b;
+    *more_cnt = m;
+    *en_cnt = e;
+}
+
+static void draw_tool_tabs(HWND h, HDC dc)
+{
+    ToolTabsState *st = (ToolTabsState *)GetWindowLongPtrW(h, GWLP_USERDATA);
+    RECT rc;
+    GetClientRect(h, &rc);
+    SetDCBrushColor(dc, style.paper);
+    FillRect(dc, &rc, GetStockObject(DC_BRUSH));
+    if (!st)
+        return;
+
+    float rad = (float)dip(h, 8);
+    COLORREF track = tone(style.paper, style.ink, style.dark ? 18 : 10);
+    px_round((float)rc.left, (float)rc.top, (float)rc.right, (float)rc.bottom, rad, track);
+    px_shape((float)rc.left, (float)rc.top, (float)rc.right, (float)rc.bottom, rad, 1.f, style.line);
+
+    int pad = dip(h, 3);
+    int half = ((rc.right - rc.left) - 2 * pad) / 2;
+    HGDIOBJ old = SelectObject(dc, style.body);
+    SetBkMode(dc, TRANSPARENT);
+    for (int t = 0; t < 2; t++) {
+        RECT tr = {rc.left + pad + t * half, rc.top + pad,
+                   t == 0 ? rc.left + pad + half : rc.right - pad, rc.bottom - pad};
+        bool active = S.toolbar_tab == t;
+        bool hot = !active && st->hover == t;
+        if (active) {
+            px_round((float)tr.left, (float)tr.top, (float)tr.right, (float)tr.bottom, (float)dip(h, 6), style.card);
+            px_shape((float)tr.left, (float)tr.top, (float)tr.right, (float)tr.bottom, (float)dip(h, 6), 1.f, style.line);
+        } else if (hot) {
+            px_round((float)tr.left, (float)tr.top, (float)tr.right, (float)tr.bottom, (float)dip(h, 6),
+                     tone(track, style.ink, style.dark ? 16 : 8));
+        }
+        int bc, mc, ec;
+        toolbar_tab_counts(t == 1, &bc, &mc, &ec);
+        WCHAR label[96];
+        const WCHAR *base = t == 0 ? T(P_TOOLBAR) : T(P_TOOLBAR_ACTIONS);
+        if (S.cfg.toolbar.fold)
+            wsprintfW(label, L"%s (%d/%d)", base, bc, mc);
+        else
+            wsprintfW(label, L"%s (%d)", base, ec);
+        SelectObject(dc, active && style.nav_sel ? style.nav_sel : style.body);
+        SetTextColor(dc, active ? style.ink : (hot ? style.ink : style.muted));
+        RECT lr = tr;
+        InflateRect(&lr, -dip(h, 6), 0);
+        DrawTextW(dc, label, -1, &lr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
+    SelectObject(dc, old);
+    if (show_focus(h))
+        focus_ring(h, dc, (RECT){rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1}, dip(h, 8),
+                   style.high ? style.ink : style.accent);
+}
+
+static LRESULT CALLBACK tooltabs_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+{
+    ToolTabsState *st = (ToolTabsState *)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (m == WM_NCCREATE) {
+        st = mem_alloc(sizeof *st);
+        if (!st)
+            return FALSE;
+        st->hover = -1;
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)st);
+        return TRUE;
+    }
+    if (!st)
+        return DefWindowProcW(h, m, wp, lp);
+    track_key_focus(m, wp);
+    switch (m) {
+    case WM_NCDESTROY:
+        SetWindowLongPtrW(h, GWLP_USERDATA, 0);
+        mem_free(st);
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+    case WM_PRINTCLIENT: {
+        PAINTSTRUCT ps;
+        HDC dc = m == WM_PAINT ? BeginPaint(h, &ps) : (HDC)wp;
+        paint_control(h, dc, draw_tool_tabs);
+        if (m == WM_PAINT)
+            EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT && (HWND)wp == h) {
+            SetCursor(LoadCursorW(NULL, IDC_HAND));
+            return TRUE;
+        }
+        break;
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_GETDLGCODE:
+        return DLGC_WANTARROWS;
+    case WM_MOUSEMOVE: {
+        RECT rc;
+        GetClientRect(h, &rc);
+        int x = GET_X_LPARAM(lp);
+        int hv = x < (rc.left + rc.right) / 2 ? 0 : 1;
+        if (hv != st->hover) {
+            st->hover = hv;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0};
+        TrackMouseEvent(&t);
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        if (st->hover != -1) {
+            st->hover = -1;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        return 0;
+    case WM_LBUTTONUP: {
+        RECT rc;
+        GetClientRect(h, &rc);
+        int tab = GET_X_LPARAM(lp) < (rc.left + rc.right) / 2 ? 0 : 1;
+        SetFocus(h);
+        set_toolbar_tab(tab);
+        return 0;
+    }
+    case WM_KEYDOWN:
+        if (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_SPACE) {
+            set_toolbar_tab(wp == VK_SPACE ? 1 - S.toolbar_tab : (wp == VK_LEFT ? 0 : 1));
+            style.key_focus = true;
+            SendMessageW(S.dlg, WM_CHANGEUISTATE, MAKEWPARAM(UIS_CLEAR, UISF_HIDEFOCUS), 0);
+            return 0;
+        }
+        break;
     }
     return DefWindowProcW(h, m, wp, lp);
 }
@@ -2776,9 +3378,6 @@ static void populate_page(int i)
         CheckDlgButton(p, IDC_DEBUG_LOG, S.cfg.debug_log);
         break;
     case PG_CAPTURE:
-        CheckDlgButton(p, PREF_TOOL_FOLD, S.cfg.toolbar.fold);
-        InvalidateRect(GetDlgItem(p, PREF_TOOL_LIST), NULL, FALSE);
-        InvalidateRect(GetDlgItem(p, PREF_ACTION_LIST), NULL, FALSE);
         for (int k = 0; k <= DETECT_ELEMENTS; k++)
             SendDlgItemMessageW(p, IDC_DETECT, CB_ADDSTRING, 0, (LPARAM)g_tr[S_C_DETECT_CONTROLS + k]);
         SendDlgItemMessageW(p, IDC_DETECT, CB_SETCURSEL, S.cfg.detect, 0);
@@ -2798,6 +3397,10 @@ static void populate_page(int i)
         show_save_dir();
         add_pref_tip(p, IDC_DXGI, T(C_DXGI_TIP));
         add_pref_tip(p, IDC_GDI, T(C_GDI_TIP));
+        break;
+    case PG_TOOLBAR:
+        CheckDlgButton(p, PREF_TOOL_FOLD, S.cfg.toolbar.fold);
+        refresh_toolbar_ui();
         break;
     case PG_PIN:
         CheckDlgButton(p, IDC_PIN_TOP, S.cfg.pin_top);
@@ -3135,6 +3738,12 @@ static void helper_init(HINSTANCE inst)
     wc.lpfnWndProc = toollist_proc;
     wc.lpszClassName = L"sniplite.toollist";
     RegisterClassW(&wc);
+    wc.lpfnWndProc = toolpreview_proc;
+    wc.lpszClassName = L"sniplite.toolpreview";
+    RegisterClassW(&wc);
+    wc.lpfnWndProc = tooltabs_proc;
+    wc.lpszClassName = L"sniplite.tooltabs";
+    RegisterClassW(&wc);
     S.portable = !update_installed_copy();
     for (int id = 1; id < HK_COUNT; id++)
         S.state[id] = 2;
@@ -3151,6 +3760,7 @@ int settings_main(HINSTANCE inst, const WCHAR *page)
                    : arg_eq(page, L"ocr") || S.ocr_auto   ? PG_OCR
                    : arg_eq(page, L"about")               ? PG_ABOUT
                    : arg_eq(page, L"capture")             ? PG_CAPTURE
+                   : arg_eq(page, L"toolbar")             ? PG_TOOLBAR
                    : arg_eq(page, L"pin")                 ? PG_PIN
                    : arg_eq(page, L"record")              ? PG_RECORD
                    : arg_eq(page, L"picker")              ? PG_PICKER

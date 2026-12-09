@@ -580,14 +580,15 @@ X(HK_WARN_2,
 
 /* ---- preferences (settings.c, sniplite.rc) ---- */
 X(SETTINGS_TITLE,
-  "sniplite 首选项", "sniplite 偏好設定", "sniplite Settings", "sniplite 設定", "sniplite 설정",
-  "Préférences de sniplite", "sniplite-Einstellungen", "Ajustes de sniplite")
+  "CapGo", "CapGo", "CapGo", "CapGo", "CapGo",
+  "CapGo", "CapGo", "CapGo")
 X(SHORTCUTS_TITLE,
   "sniplite 快捷键", "sniplite 快速鍵", "sniplite Shortcuts", "sniplite ショートカット", "sniplite 단축키",
   "Raccourcis de sniplite", "sniplite-Tastenkürzel", "Atajos de sniplite")
 /* the tabs, in the order of PG_* */
 X(TAB_GENERAL, "常规", "一般", "General", "全般", "일반", "Général", "Allgemein", "General")
 X(TAB_CAPTURE, "截屏", "截圖", "Capture", "キャプチャ", "캡처", "Capture", "Aufnahme", "Captura")
+X(TAB_TOOLBAR, "工具栏", "工具列", "Toolbar", "ツールバー", "도구 모음", "Barre d’outils", "Werkzeugleiste", "Barra de herramientas")
 X(TAB_HOTKEYS, "控制", "快速鍵", "Hotkeys", "ホットキー", "단축키", "Raccourcis", "Tasten", "Atajos")
 X(TAB_UPDATE, "更新", "更新", "Update", "更新", "업데이트", "Mise à jour", "Update", "Actualización")
 X(TAB_OCR, "文字识别", "文字辨識", "OCR", "OCR", "OCR", "OCR", "OCR", "OCR")
@@ -1287,20 +1288,24 @@ X(P_GITHUB, "在 GitHub 查看项目", "在 GitHub 檢視專案", "View on GitHu
 X(P_GLOBAL, "全局快捷键", "全域快速鍵", "Global shortcuts", "グローバルショートカット", "전역 단축키", "Raccourcis globaux", "Globale Tastenkürzel", "Atajos globales")
 X(P_TOOLBAR, "标注工具栏", "標註工具列", "Annotation toolbar", "注釈ツールバー", "주석 도구 모음",
   "Barre d’annotation", "Anmerkungsleiste", "Barra de anotaciones")
-X(P_TOOLBAR_HINT, "拖动调整工具与功能按钮顺序，右侧开关联动启用状态与快捷键。开启折叠后，用每项旁的“主栏 / 折叠”决定直接显示还是收进更多。主栏的保存固定在取消左侧。更改从下次截图生效。",
-  "拖曳調整工具與功能按鈕順序，右側開關連動啟用狀態與快速鍵。開啟摺疊後，用每項旁的「主列 / 摺疊」決定直接顯示還是收進更多。主列的儲存固定在取消左側。變更從下次截圖生效。",
-  "Drag to reorder tools and actions; switches toggle them and their shortcuts. When folded, Bar / More chooses direct display or the More menu. Save on the bar stays just before Cancel. Changes apply on the next capture.",
-  "ドラッグでツールと機能を並び替え、スイッチで有効・無効とショートカットを切り替えます。折りたたむと「表示 / 格納」でバーか「その他」を選べます。バーの保存はキャンセルの直前に固定されます。次の撮影から適用されます。",
-  "드래그로 도구와 기능 순서를 바꾸고 스위치로 항목과 단축키를 전환합니다. 접기를 켜면 '표시 / 접기'로 기본 표시와 더보기를 선택합니다. 기본 도구 모음의 저장은 취소 바로 앞에 고정됩니다. 다음 캡처부터 적용됩니다.",
-  "Glissez pour réorganiser outils et actions ; les interrupteurs activent aussi leurs raccourcis. Barre / Plus choisit l’affichage direct ou le menu Plus. Sauvegarder reste juste avant Annuler dans la barre. Effectif à la prochaine capture.",
-  "Zum Sortieren ziehen; Schalter aktivieren Einträge samt Tastenkürzel. Bei eingeklappter Leiste wählt Leiste / Mehr zwischen direkter Anzeige und Menü. Speichern bleibt direkt vor Abbrechen. Gilt ab der nächsten Aufnahme.",
-  "Arrastra para reordenar; los interruptores activan elementos y atajos. Al contraer, Barra / Más elige la barra o el menú Más. Guardar queda justo antes de Cancelar en la barra. Se aplica en la próxima captura.")
+X(P_TOOLBAR_HINT, "拖动行或点击悬停时的上、下箭头可调整顺序；右侧直接切换“主栏 / 折叠 / 停用”（关闭折叠时为“显示 / 停用”）。点击上方预览图标可快速定位，主栏的保存固定在取消左侧。更改从下次截图生效。",
+  "拖曳列或點擊懸停時的上、下箭頭可調整順序；右側直接切換「主列 / 摺疊 / 停用」（關閉摺疊時為「顯示 / 停用」）。點擊上方預覽圖示可快速定位，主列的儲存固定在取消左側。變更從下次截圖生效。",
+  "Drag a row or use its hover up/down arrows to reorder. Pick Bar, More, or Off on the right (Show / Off when folding is off). Click a preview icon to jump to it. Save on the bar stays just before Cancel. Changes apply on the next capture.",
+  "行のドラッグやホバー時の上下矢印で順序を変更し、右側で「表示 / 格納 / オフ」を切り替えます（折りたたみオフ時は「表示 / オフ」）。上のプレビューアイコンをクリックすると該当項目へ移動します。バーの保存はキャンセルの直前に固定されます。次の撮影から適用されます。",
+  "행을 드래그하거나 호버 시 위/아래 화살표로 순서를 바꾸고, 오른쪽에서 '표시 / 접기 / 끄기'를 선택합니다(접기 해제 시 '표시 / 끄기'). 위 미리보기 아이콘을 클릭하면 해당 항목으로 이동합니다. 기본 도구 모음의 저장은 취소 바로 앞에 고정됩니다. 다음 캡처부터 적용됩니다.",
+  "Glissez une ligne ou utilisez ses flèches au survol pour réorganiser. Choisissez Barre, Plus ou Masqué à droite (Afficher / Masqué si non replié). Cliquez sur l’aperçu pour y accéder. Sauvegarder reste juste avant Annuler. Effectif à la prochaine capture.",
+  "Zum Sortieren ziehen oder Pfeile beim Überfahren nutzen; rechts Leiste, Mehr oder Aus wählen (ohne Einklappen: Anzeigen / Aus). Klick auf die Vorschau springt zum Eintrag. Speichern bleibt direkt vor Abbrechen. Gilt ab der nächsten Aufnahme.",
+  "Arrastra una fila o usa sus flechas al pasar el cursor para reordenar. Elige Barra, Más u Oculto a la derecha (Mostrar / Oculto sin contraer). Haz clic en la vista previa para ir al elemento. Guardar queda justo antes de Cancelar. Se aplica en la próxima captura.")
 X(P_TOOL_FOLD, "折叠工具栏", "摺疊工具列", "Fold toolbar", "ツールバーを折りたたむ", "도구 모음 접기",
   "Replier la barre d’outils", "Werkzeugleiste einklappen", "Contraer barra de herramientas")
 X(P_TOOLBAR_ACTIONS, "右侧功能按钮", "右側功能按鈕", "Right-side actions", "右側の機能ボタン", "오른쪽 기능 버튼",
   "Actions à droite", "Aktionen rechts", "Acciones derechas")
 X(P_TOOL_BAR, "主栏", "主列", "Bar", "表示", "표시", "Barre", "Leiste", "Barra")
 X(P_TOOL_MORE, "折叠", "摺疊", "More", "格納", "접기", "Plus", "Mehr", "Más")
+X(P_TOOL_OFF, "停用", "停用", "Off", "オフ", "끄기", "Masqué", "Aus", "Oculto")
+X(P_TOOL_SHOW, "显示", "顯示", "Show", "表示", "표시", "Afficher", "Anzeigen", "Mostrar")
+X(P_TOOL_PREVIEW, "实时预览", "即時預覽", "Live preview", "ライブプレビュー", "실시간 미리보기",
+  "Aperçu en direct", "Live-Vorschau", "Vista previa")
 X(P_INTERFACE, "外观", "外觀", "Appearance", "外観", "모양", "Apparence", "Darstellung", "Apariencia")
 X(P_PATH_INVALID, "请输入已有文件夹的完整路径。", "請輸入現有資料夾的完整路徑。", "Enter the full path of an existing folder.", "既存フォルダーのフルパスを入力してください。", "기존 폴더의 전체 경로를 입력하세요.", "Saisissez le chemin complet d’un dossier existant.", "Vollständigen Pfad eines vorhandenen Ordners eingeben.", "Introduzca la ruta completa de una carpeta existente.")
 X(P_PICKER, "取色器", "取色器", "Color picker", "スポイト", "색상 추출", "Pipette", "Farbpipette", "Cuentagotas")

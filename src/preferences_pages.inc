@@ -2,7 +2,7 @@
  * headings on the canvas, and rounded cards whose rows hold a label on the left and
  * its control on the right, a hairline between rows. Children and their input state
  * survive navigation. Coordinates are 96-DPI units apart from measured text. */
-enum { ROW_TITLE, ROW_HEAD, ROW_TEXT, ROW_ACTION, ROW_CHECK, ROW_RADIO, ROW_EDIT, ROW_COMBO, ROW_KEY, ROW_PROGRESS, ROW_TOOL_LIST };
+enum { ROW_TITLE, ROW_HEAD, ROW_TEXT, ROW_ACTION, ROW_CHECK, ROW_RADIO, ROW_EDIT, ROW_COMBO, ROW_KEY, ROW_PROGRESS, ROW_TOOL_LIST, ROW_TOOL_PREVIEW, ROW_TOOL_TABS };
 _Static_assert(P_GLOBAL_LABEL + HK_COUNT < P_SAVE_LABEL, "global shortcut label IDs");
 static const int global_labels[HK_COUNT] = {
     [HK_CAPTURE] = S_H_CAPTURE, [HK_COPY] = S_H_COPY,    [HK_QUICK] = S_H_QUICK,   [HK_PIN] = S_H_PIN,
@@ -63,6 +63,13 @@ static HWND widget(Flow *f, int id, int kind, const WCHAR *text, int x, int y, i
             break;
         case ROW_TOOL_LIST:
             cls = L"sniplite.toollist";
+            flags |= WS_TABSTOP;
+            break;
+        case ROW_TOOL_PREVIEW:
+            cls = L"sniplite.toolpreview";
+            break;
+        case ROW_TOOL_TABS:
+            cls = L"sniplite.tooltabs";
             flags |= WS_TABSTOP;
             break;
         default:
@@ -307,7 +314,7 @@ static void line_progress(Flow *f, int id)
 static void line_tool_list(Flow *f, int id, int count)
 {
     HWND p = f->page;
-    int y = row(f), h = count * dip(p, 40);
+    int y = row(f), h = count * dip(p, 38);
     widget(f, id, ROW_TOOL_LIST, NULL, f->x, y, f->w, h);
     f->y += h;
 }
@@ -362,17 +369,21 @@ static int compose_page(int which, int width, bool create)
     f->create = create;
     f->measure_dc = GetDC(p);
     memset(&deck[which], 0, sizeof deck[which]);
-    int jump = which == PG_HOTKEYS && f->width >= dip(p, 360) ? MINI(dip(p, 160), f->width / 2) : 0;
+    int top_btn = which == PG_HOTKEYS ? PREF_TO_BUILTIN : which == PG_TOOLBAR ? IDC_DEFAULTS : 0;
+    const WCHAR *top_label = which == PG_HOTKEYS ? T(P_BUILTIN) : which == PG_TOOLBAR ? T(DEFAULTS) : NULL;
+    int jump = top_btn && f->width >= dip(p, 360)
+                   ? (which == PG_HOTKEYS ? MINI(dip(p, 160), f->width / 2) : MINI(action_width(f, top_label), f->width / 2))
+                   : 0;
     int title_width = jump ? f->width - jump - dip(p, 12) : f->width;
     int lines = measured(f, g_tr[kTabLabels[which]], title_width, style.title);
     widget(f, PREF_TITLE, ROW_TITLE, g_tr[kTabLabels[which]], f->left, f->y, title_width, lines + 2);
+    int top_bh = jump ? (which == PG_HOTKEYS ? dip(p, 28) : button_height(f, top_label, jump)) : 0;
     if (jump)
-        widget(f, PREF_TO_BUILTIN, ROW_ACTION, T(P_BUILTIN), f->left + f->width - jump, f->y + (lines - dip(p, 28)) / 2,
-               jump, dip(p, 28));
-    f->y += lines + dip(p, 14);
-    if (which == PG_HOTKEYS && !jump) {
-        int a = action_width(f, T(P_BUILTIN)), bh = button_height(f, T(P_BUILTIN), a);
-        widget(f, PREF_TO_BUILTIN, ROW_ACTION, T(P_BUILTIN), f->left, f->y, a, bh);
+        widget(f, top_btn, ROW_ACTION, top_label, f->left + f->width - jump, f->y + (lines - top_bh) / 2, jump, top_bh);
+    f->y += MAXI(lines, top_bh) + dip(p, 14);
+    if (top_btn && !jump) {
+        int a = action_width(f, top_label), bh = button_height(f, top_label, a);
+        widget(f, top_btn, ROW_ACTION, top_label, f->left, f->y, a, bh);
         f->y += bh + dip(p, 14);
     }
     switch (which) {
@@ -421,16 +432,41 @@ static int compose_page(int which, int width, bool create)
         line_radio(f, IDC_DXGI, T(C_DXGI));
         line_radio(f, IDC_GDI, T(C_GDI));
         card_close(f);
-        head_help(f, T(P_TOOLBAR), S_P_TOOLBAR_HINT);
+        break;
+    case PG_TOOLBAR: {
+        head_help(f, T(P_TOOL_PREVIEW), S_P_TOOLBAR_HINT);
         card_open(f);
+        int py = row(f), ph = dip(p, 96);
+        widget(f, PREF_TOOL_PREVIEW, ROW_TOOL_PREVIEW, NULL, f->x, py + dip(p, 8), f->w, ph);
+        f->y += ph + dip(p, 16);
         line_switch(f, PREF_TOOL_FOLD, T(P_TOOL_FOLD), 0);
-        line_tool_list(f, PREF_TOOL_LIST, T_LAST);
         card_close(f);
-        head(f, T(P_TOOLBAR_ACTIONS));
+
+        int th = dip(p, 34);
+        widget(f, PREF_TOOL_TABS, ROW_TOOL_TABS, NULL, f->left, f->y, f->width, th);
+        f->y += th + dip(p, 10);
+
         card_open(f);
-        line_tool_list(f, PREF_ACTION_LIST, TB_ACT_COUNT);
+        int list_y = f->y, list_rows = f->rows, list_lines = deck[which].lines;
+        if (S.toolbar_tab == 0) {
+            line_tool_list(f, PREF_TOOL_LIST, T_LAST);
+            HWND other = widget(f, PREF_ACTION_LIST, ROW_TOOL_LIST, NULL, f->x, list_y, f->w, TB_ACT_COUNT * dip(p, 38));
+            HWND active = GetDlgItem(p, PREF_TOOL_LIST);
+            if (active) ShowWindow(active, SW_SHOW);
+            if (other) ShowWindow(other, SW_HIDE);
+        } else {
+            HWND other = widget(f, PREF_TOOL_LIST, ROW_TOOL_LIST, NULL, f->x, list_y, f->w, T_LAST * dip(p, 38));
+            f->y = list_y;
+            f->rows = list_rows;
+            deck[which].lines = list_lines;
+            line_tool_list(f, PREF_ACTION_LIST, TB_ACT_COUNT);
+            HWND active = GetDlgItem(p, PREF_ACTION_LIST);
+            if (active) ShowWindow(active, SW_SHOW);
+            if (other) ShowWindow(other, SW_HIDE);
+        }
         card_close(f);
         break;
+    }
     case PG_PIN:
         card_open(f);
         line_switch(f, IDC_PIN_TOP, T(G_PIN_TOP), 0);
@@ -542,7 +578,8 @@ static int compose_page(int which, int width, bool create)
         break;
     }
     }
-    if (which != PG_ABOUT && which != PG_OCR && which != PG_TRANSLATE && !(which == PG_UPDATE && S.portable)) {
+    if (which != PG_ABOUT && which != PG_OCR && which != PG_TRANSLATE && which != PG_TOOLBAR &&
+        !(which == PG_UPDATE && S.portable)) {
         f->y += dip(p, 6);
         int a = action_width(f, T(DEFAULTS)), bh = button_height(f, T(DEFAULTS), a);
         widget(f, IDC_DEFAULTS, ROW_ACTION, T(DEFAULTS), f->left, f->y, a, bh);
