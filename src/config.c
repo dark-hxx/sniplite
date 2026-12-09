@@ -113,7 +113,7 @@ void config_defaults(Config *c)
         c->toolbar.action_order[act] = (uint8_t)act;
         c->toolbar.action_enabled |= 1u << act;
     }
-    c->toolbar.action_folded = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF) | (1u << TB_ACT_PRIVACY);
+    c->toolbar.action_folded = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF);
     c->toolbar.fold = true;
     c->tray = true;
     c->pin_top = true;

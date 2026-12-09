@@ -144,11 +144,12 @@ static void check_toolbar(void)
     unsigned def_tools_more = 0;
     for (int t = T_NUMBER; t <= T_LAST; t++)
         def_tools_more |= 1u << t;
-    unsigned def_act_more = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF) | (1u << TB_ACT_PRIVACY);
+    unsigned def_act_more = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF);
     check(disk.toolbar.folded == def_tools_more && disk.toolbar.action_folded == def_act_more &&
           !(disk.toolbar.action_folded & ((1u << TB_ACT_PIN) | (1u << TB_ACT_SAVE) |
-                                          (1u << TB_ACT_OCR) | (1u << TB_ACT_LONG) | (1u << TB_ACT_REC))),
-          "Default More-menu fold masks missed keeping OCR/Long/Record unfolded");
+                                          (1u << TB_ACT_OCR) | (1u << TB_ACT_LONG) | (1u << TB_ACT_REC) |
+                                          (1u << TB_ACT_PRIVACY))),
+          "Default More-menu fold masks missed keeping OCR/Long/Record/Privacy unfolded");
 
     tool_row_set_seg(list, 6, HIT_SEG_MORE); /* fold mosaic */
     tool_tab_click(page, 1);
