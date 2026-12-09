@@ -12,7 +12,7 @@ typedef struct {
     int npt, cap;
     WCHAR *text;
     int ntext;
-    union { int num, fill, dashed, style; };
+    union { int num, fill, stroke, style; };
 } OvAnno;
 
 _Static_assert(sizeof(OvAnno) == AN_BYTES, "annotation layout");
@@ -20,11 +20,11 @@ _Static_assert(offsetof(OvAnno, radius) == AN_RADIUS, "annotation radius");
 _Static_assert(offsetof(OvAnno, pt) == AN_PT, "annotation points");
 _Static_assert(offsetof(OvAnno, fill) == AN_FILL, "annotation fill");
 
-_Static_assert(offsetof(OvAnno, dashed) == AN_DASHED, "arrow line style");
+_Static_assert(offsetof(OvAnno, stroke) == AN_STROKE, "stroke style");
 
 int ov_arrow_handles(POINT *handles, int *codes, const OvAnno *a);
 void ov_arrow_bend(OvAnno *a, const OvAnno *orig, int code, POINT delta);
-void ov_arrow_draw(const OvAnno *a, const Surf *s);
+void ov_stroke_draw(const OvAnno *a, const Surf *s);
 bool ov_arrow_hit(const OvAnno *a, POINT p, int margin);
 
 void ov_arrow_straighten(void);
@@ -42,6 +42,7 @@ uint64_t ov_style_key(void);
 bool ov_style_active(int id);
 bool ov_style_button(const Surf *s, int id, const RECT *r, const RECT *band);
 const WCHAR *ov_style_tip(int id);
+uint32_t ov_gradient_color(int offset, int width);
 void ov_style_gradient(const OvAnno *a, const Surf *s);
 void ov_style_ellipse(const OvAnno *a, const Surf *s);
 void ov_style_region(const OvAnno *a, const Surf *s);

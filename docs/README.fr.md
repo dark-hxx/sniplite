@@ -27,7 +27,7 @@
 - **Rapide** : appuyez sur F1 et la capture est là, plus vite qu'avec 99 % des outils de capture
 - **Léger** : environ 500 Ko, rien d'autre à installer ; le cœur de la capture et du dessin est écrit en assembleur
 - **Épingles** : épinglez une capture au-dessus de toutes les fenêtres pour la garder sous les yeux pendant que vous travaillez
-- **Flèches courbes** pour contourner du code ou du texte. Sélectionnez une flèche et déplacez ses deux points de contrôle intérieurs pour tracer une courbe de Bézier cubique. Un double-clic sur la courbe redresse la flèche. La barre de propriétés propose un trait plein ou en tirets.
+- **Flèches courbes** pour contourner du code ou du texte. Sélectionnez une flèche et déplacez ses deux points de contrôle intérieurs pour tracer une courbe de Bézier cubique. Un double-clic sur la courbe redresse la flèche. La barre de propriétés propose un trait plein ou en tirets. Les lignes et les flèches partagent l’option « Trait dégradé ». Chaque trait passe du cyan au bleu, au magenta, au rouge corail puis à l’orange.
 - **Complet** : captures, épingles, flèches, texte, mosaïque, projecteur, loupe : tout y est
 - **Mesurer** : une règle d'écran mesure la distance, la taille et l'angle entre deux points ; Maj accroche à 0°/45°/90°, Alt mesure depuis le centre et Entrée copie le relevé ; la règle de bord garde des graduations en haut et à gauche de l'écran, avec un fin réticule qui suit la souris, un cadre de coordonnées et une loupe de pixels à l'arrêt
 - **Reconnaissance de texte** : lit le texte d'une capture, tableaux compris ; un module facultatif qui fonctionne entièrement sur votre ordinateur

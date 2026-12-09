@@ -1856,9 +1856,11 @@ FUNC anno_render
 .Lar_arrow:
         mov rcx, rbx
         mov rdx, rsi
-        call ov_arrow_draw
+        call ov_stroke_draw
         jmp .Lar_ret
 .Lar_seg:                               /* (x0 + .5, y0 + .5, x1 + .5, y1 + .5), w, color */
+        test dword ptr [rbx + AN_STROKE], STROKE_GRADIENT
+        jnz .Lar_arrow                  /* shared gradient stroke renderer */
         movq xmm0, qword ptr [r11]
         movq xmm1, qword ptr [r13]
         punpcklqdq xmm0, xmm1

@@ -133,31 +133,110 @@ static bool arrow_path(ArrowPath *path, const OvAnno *a)
     return false;
 }
 
-void ov_arrow_draw(const OvAnno *a, const Surf *s)
+/* Work along the dominant axis so even a long diagonal only visits pixels
+ * near the stroke. Both the capsule and the head use distance along their
+ * centerline for color, including when drawing a clipped part of the path. */
+static void gradient_segment(const Surf *s, Vec from, Vec to, float radius,
+                             float at, float total, bool head)
 {
-    if (a->npt != 4 && !a->dashed) {
+    float dx = to.x - from.x, dy = to.y - from.y;
+    bool vertical = fabsf(dy) > fabsf(dx);
+    float major = vertical ? dy : dx, minor = vertical ? dx : dy;
+    float origin = vertical ? from.y : from.x, side = vertical ? from.x : from.y;
+    float len = sqrtf(dx*dx + dy*dy);
+    float u = len ? major / len : 1.f, v = len ? minor / len : 0.f;
+    float slope = major ? minor / major : 0.f;
+    float pad = radius + 1.f, end = origin + major;
+    int first = MAXI(vertical ? s->clip.top : s->clip.left, (int)(MINI(origin, end) - pad) - 1);
+    int limit = MINI(vertical ? s->clip.bottom : s->clip.right, (int)(MAXI(origin, end) + pad) + 1);
+    int low = vertical ? s->clip.left : s->clip.top, high = vertical ? s->clip.right : s->clip.bottom;
+    float scale = total > 0.f ? 10000.f / total : 0.f;
+    for (int i = first; i < limit; ++i) {
+        float delta = i + .5f - origin;
+        float center = side + slope * CLAMPI(delta, MINI(0.f, major), MAXI(0.f, major));
+        float reach = 1.42f * pad;
+        int min_j = MAXI(low, (int)(center - reach) - 1);
+        int max_j = MINI(high, (int)(center + reach) + 1);
+        for (int j = min_j; j < max_j; ++j) {
+            float lateral = j + .5f - side;
+            float along = u*delta + v*lateral, across = fabsf(v*delta - u*lateral);
+            float pos = CLAMPI(along, 0.f, len);
+            float coverage;
+            if (head) {
+                /* The base is one head length wide. These are signed distances
+                 * to its base and the closer of its two sloping edges. */
+                coverage = .5f + MINI(along, (len - along - 2.f*across) * .4472136f);
+            } else {
+                float over = along - pos;
+                coverage = radius + .5f - sqrtf(over*over + across*across);
+            }
+            if (coverage <= 0.f) continue;
+            int t = CLAMPI((int)((at + pos) * scale + .5f), 0, 10000);
+            uint32_t c = ov_gradient_color(t, 10001);
+            int x = vertical ? j : i, y = vertical ? i : j;
+            if (coverage >= 1.f) *surf_at(s, x, y) = 0xFF000000u | c;
+            else d_fill_alpha(s, (RECT){x, y, x+1, y+1}, c, (int)(255.f * coverage + .5f));
+        }
+    }
+}
+
+static Vec shaft_sample(const ArrowPath *path, int i)
+{
+    return i == path->base_step ? path->base : sample(path, i);
+}
+
+static void shaft_segment(const Surf *s, const OvAnno *a, Vec from, Vec to, float at, float total)
+{
+    if (a->stroke & STROKE_GRADIENT)
+        gradient_segment(s, from, to, a->size * .5f, at, total, false);
+    else
+        d_line(s, from.x, from.y, to.x, to.y, a->size, a->color, 255);
+}
+
+void ov_stroke_draw(const OvAnno *a, const Surf *s)
+{
+    if (a->tool == T_LINE) {
+        Vec from = {a->pt[0].x + .5f, a->pt[0].y + .5f};
+        POINT end = a->pt[a->npt - 1];
+        Vec to = {end.x + .5f, end.y + .5f};
+        gradient_segment(s, from, to, a->size * .5f, 0.f, sqrtf(distance2(from, to)), false);
+        return;
+    }
+    if (a->npt != 4 && !a->stroke) {
         POINT from = a->pt[0], to = a->pt[a->npt - 1];
         d_arrow(s, from.x + .5f, from.y + .5f, to.x + .5f, to.y + .5f, a->size, a->color);
         return;
     }
     ArrowPath path;
     if (!arrow_path(&path, a)) return;
+    float walked = 0.f, total = 0.f;
+    float head_len = 0.f;
+    if (a->stroke & STROKE_GRADIENT) {
+        head_len = sqrtf(distance2(path.base, path.p[3]));
+        Vec prev = path.p[0];
+        total = head_len;
+        for (int i = 1; i <= path.base_step; ++i) {
+            Vec next = shaft_sample(&path, i);
+            total += sqrtf(distance2(prev, next));
+            prev = next;
+        }
+    }
     Vec from = path.p[0];
     float dash = MAXI(5.f, 3.f * a->size), gap = MAXI(4.f, 2.f * a->size);
     bool ink = true;
     float left = dash;
     for (int i = 1; i <= path.base_step; ++i) {
-        Vec to = i == path.base_step ? path.base : sample(&path, i);
-        if (!a->dashed) {
-            d_line(s, from.x, from.y, to.x, to.y, a->size, a->color, 255);
+        Vec to = shaft_sample(&path, i);
+        float len = a->stroke ? sqrtf(distance2(from, to)) : 0.f;
+        if (!(a->stroke & STROKE_DASHED)) {
+            shaft_segment(s, a, from, to, walked, total);
         } else {
-            float len = sqrtf(distance2(from, to));
             for (float at = 0.f; at < len;) {
                 float advance = MINI(left, len - at);
                 if (ink) {
                     Vec start = lerp(from, to, at / len);
                     Vec end = lerp(from, to, (at + advance) / len);
-                    d_line(s, start.x, start.y, end.x, end.y, a->size, a->color, 255);
+                    shaft_segment(s, a, start, end, walked + at, total);
                 }
                 at += advance;
                 left -= advance;
@@ -167,9 +246,13 @@ void ov_arrow_draw(const OvAnno *a, const Surf *s)
                 }
             }
         }
+        walked += len;
         from = to;
     }
-    d_convex(s, path.head, 3, a->color, 255);
+    if (a->stroke & STROKE_GRADIENT)
+        gradient_segment(s, path.base, path.p[3], head_len * .5f, walked, total, true);
+    else
+        d_convex(s, path.head, 3, a->color, 255);
 }
 
 static float segment_distance2(Vec p, Vec a, Vec b)
