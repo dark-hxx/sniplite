@@ -10,9 +10,18 @@
 /* Private scalar message to the daemon. Query and reload return the two-bit registration
  * states in HK_* order, starting with HK_CAPTURE in the low bits. */
 #define WM_APP_PREFERENCES (WM_APP + 9)
-enum { SETTINGS_QUERY_KEYS, SETTINGS_RELOAD, SETTINGS_RELEASE_KEYS, SETTINGS_TOOLBAR };
+enum {
+    SETTINGS_QUERY_KEYS,
+    SETTINGS_RELOAD,
+    SETTINGS_RELEASE_KEYS,
+    SETTINGS_TOOLBAR,
+    SETTINGS_TOOLBAR_ACTIONS,
+    SETTINGS_TOOLBAR_MORE
+};
 /* A switch notification carries its control ID and checked state. */
 bool settings_read_toolbar(ToolbarLayout *layout, uint64_t packed);
+bool settings_read_toolbar_actions(ToolbarLayout *layout, uint64_t packed);
+bool settings_read_toolbar_more(ToolbarLayout *layout, uint64_t packed);
 bool settings_set_switch(Config *cfg, int id, bool on);
 
 int settings_main(HINSTANCE inst, const WCHAR *page); /* `sniplite.exe --settings [update|ocr]` */

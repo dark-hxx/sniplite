@@ -9,6 +9,7 @@
 #define MAG_ROWS                     19
 #define TIMER_TIP                    1
 #define TIMER_CARET                  2
+#define TIMER_PREVIEW                3
 #define WM_APP_SNAP_READY            (WM_APP + 5) /* from snap.c's thread: elements were found */
 #define ACCENT                       0x1A8CFF
 #define MAX_WINS                     1024
@@ -74,6 +75,7 @@
 #define B_ARROW_SOLID                67
 #define B_ARROW_DASHED               68
 #define B_STROKE_GRADIENT            69
+#define B_MORE                       70
 #define STROKE_DASHED                1
 #define STROKE_GRADIENT              2
 #define MOSAIC_BLUR                  1

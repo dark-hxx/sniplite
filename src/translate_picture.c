@@ -201,7 +201,7 @@ void tr_picture_run(TrPicture *p, const TrService *service, const WCHAR *source,
 #define PAD 16.f
 
 enum { K_NONE, K_SOURCE, K_SWAP, K_TARGET, K_CLOSE, K_SERVICE, K_ORIGINAL, K_RESULT, K_COPY_IMAGE, K_PIN, K_SAVE,
-       K_COPY_TEXT, K_COUNT };
+       K_COPY_TEXT, K_SCROLL, K_COUNT };
 
 typedef struct {
     HANDLE cancel;
@@ -220,15 +220,18 @@ static const Tone kDark = {0x2C2C2E, 0xF5F5F7, 0x98989D, 0x3A3A3C, 0x3A3A3C, 0x4
 
 static struct {
     HWND hub, card, layer, edit, owner;
+    WNDPROC edit_proc;
     RECT at; /* the selection on the screen */
     float s;
     const Tone *c;
     HBRUSH bg;
     HFONT body, label, strong, small;
+    int line_h;
     Img canvas;
     RECT hit[K_COUNT];
-    int w, hover, down, spin, alpha, jobs;
-    bool original, paused, busy, error;
+    RECT sb_track, sb_thumb;
+    int w, hover, down, spin, alpha, jobs, sb_drag_off, sb_wheel;
+    bool original, paused, busy, error, sb_on, sb_drag, high_contrast;
     TrPicture *picture;
     Img image; /* the translated picture: none while translating, or when it could not be laid out */
     Str text;
@@ -298,6 +301,16 @@ static void fonts_make(void)
         *f[i] = CreateFontW(-cp(size[i]), 0, 0, 0, i == 2 ? FW_SEMIBOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, T(FONT));
     }
+    C.line_h = MAXI(1, cp(18));
+    HDC dc = GetDC(C.card);
+    if (dc) {
+        HGDIOBJ old = SelectObject(dc, C.body);
+        TEXTMETRICW tm = {0};
+        if (GetTextMetricsW(dc, &tm) && tm.tmHeight > 0)
+            C.line_h = MAXI(1, (int)(tm.tmHeight + tm.tmExternalLeading));
+        SelectObject(dc, old);
+        ReleaseDC(C.card, dc);
+    }
 }
 
 /* The service and the languages, as the translation window last left them. */
@@ -332,8 +345,73 @@ static bool key_enabled(int k)
     case K_SAVE: return image_ready();
     case K_COPY_TEXT: return C.text.n > 0 && !C.busy;
     case K_SWAP: return code_index(C.source) > 0;
+    case K_SCROLL: return C.sb_on;
     default: return k != K_NONE;
     }
+}
+
+static void scroll_sync(void)
+{
+    if (!C.edit || !C.card) {
+        C.sb_on = C.sb_drag = false;
+        C.sb_track = C.sb_thumb = C.hit[K_SCROLL] = (RECT){0};
+        return;
+    }
+    int total = (int)SendMessageW(C.edit, EM_GETLINECOUNT, 0, 0);
+    int first = (int)SendMessageW(C.edit, EM_GETFIRSTVISIBLELINE, 0, 0);
+    RECT cr = {0}, wr = {0};
+    GetClientRect(C.edit, &cr);
+    GetWindowRect(C.edit, &wr);
+    MapWindowPoints(NULL, C.card, (POINT *)&wr, 2);
+    int lh = MAXI(1, C.line_h);
+    int vis = MAXI(1, (cr.bottom - cr.top) / lh);
+    if (total <= vis || wr.bottom <= wr.top) {
+        C.sb_on = C.sb_drag = false;
+        C.sb_track = C.sb_thumb = C.hit[K_SCROLL] = (RECT){0};
+        return;
+    }
+    C.sb_on = true;
+    int pad = cp(PAD);
+    int left = C.w - pad - cp(9), right = C.w - pad + cp(1);
+    C.sb_track = (RECT){left, wr.top, right, wr.bottom};
+    int track_h = C.sb_track.bottom - C.sb_track.top;
+    int th = CLAMPI((track_h * vis) / total, cp(24), track_h);
+    int max_first = MAXI(1, total - vis);
+    int clamped = CLAMPI(first, 0, max_first);
+    int ty = C.sb_track.top + ((track_h - th) * clamped) / max_first;
+    C.sb_thumb = (RECT){left, ty, right, ty + th};
+    C.hit[K_SCROLL] = C.sb_track;
+}
+
+static void scroll_by_wheel(WPARAM wp)
+{
+    if (!C.sb_on || !C.edit)
+        return;
+    RECT cr = {0};
+    GetClientRect(C.edit, &cr);
+    int vis = MAXI(1, (cr.bottom - cr.top) / MAXI(1, C.line_h));
+    UINT ulines = 3;
+    SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &ulines, 0);
+    int step = ulines == WHEEL_PAGESCROLL ? vis : MAXI(1, (int)ulines);
+    C.sb_wheel += -GET_WHEEL_DELTA_WPARAM(wp) * step;
+    int lines = C.sb_wheel / WHEEL_DELTA;
+    if (lines) {
+        C.sb_wheel %= WHEEL_DELTA;
+        SendMessageW(C.edit, EM_LINESCROLL, 0, lines);
+        scroll_sync();
+        if (C.card)
+            InvalidateRect(C.card, &C.sb_track, FALSE);
+    }
+}
+
+static void set_edit_text(const WCHAR *txt)
+{
+    if (!C.edit)
+        return;
+    C.sb_wheel = 0;
+    SetWindowTextW(C.edit, txt ? txt : L"");
+    SendMessageW(C.edit, EM_SETSEL, 0, 0);
+    SendMessageW(C.edit, EM_SCROLLCARET, 0, 0);
 }
 
 /* Where everything is, for a card w pixels wide and h high. */
@@ -361,6 +439,7 @@ static void card_layout(int w, int h)
     const int icons[] = {K_SAVE, K_PIN, K_COPY_IMAGE};
     for (int i = 0; i < 3; i++, x -= cp(34))
         k[icons[i]] = (RECT){x - bh, fy - bh / 2, x, fy + bh / 2};
+    k[K_SCROLL] = (RECT){0};
 }
 
 /* As wide as the footer needs; as high as the text, between a few lines and BODY_MAX. beside:
@@ -409,8 +488,17 @@ static void card_fit(bool beside)
     C.w = w;
     card_layout(w, h);
     SetWindowPos(C.card, HWND_TOP, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    SetWindowPos(C.edit, NULL, pad, cp(HEAD_H) + cp(10), w - 2 * pad,
-                 MAXI(1, h - cp(HEAD_H) - cp(STATUS_H) - cp(FOOT_H) - cp(12)), SWP_NOZORDER | SWP_NOACTIVATE);
+    int avail = MAXI(1, h - cp(HEAD_H) - cp(STATUS_H) - cp(FOOT_H) - cp(12));
+    int lh = MAXI(1, C.line_h);
+    int edit_h = avail >= lh ? (avail / lh) * lh : avail;
+    int edit_y = cp(HEAD_H) + cp(10) + (avail - edit_h) / 2;
+    int full_w = MAXI(1, w - 2 * pad);
+    SetWindowPos(C.edit, NULL, pad, edit_y, full_w, edit_h, SWP_NOZORDER | SWP_NOACTIVATE);
+    scroll_sync();
+    if (C.sb_on) {
+        SetWindowPos(C.edit, NULL, pad, edit_y, MAXI(1, full_w - cp(12)), edit_h, SWP_NOZORDER | SWP_NOACTIVATE);
+        scroll_sync();
+    }
     InvalidateRect(C.card, NULL, FALSE);
 }
 
@@ -476,7 +564,7 @@ static void card_translate(void)
     card_cancel();
     img_destroy(&C.image);
     str_free(&C.text);
-    SetWindowTextW(C.edit, L"");
+    set_edit_text(L"");
     layer_show();
     CardJob *j = mem_alloc(sizeof *j);
     if (!j)
@@ -521,7 +609,7 @@ static void card_done(CardJob *j)
     if (code == TR_OK || code == TR_LAYOUT) {
         C.text = j->result.text;
         memset(&j->result.text, 0, sizeof j->result.text);
-        SetWindowTextW(C.edit, C.text.p ? C.text.p : L"");
+        set_edit_text(C.text.p ? C.text.p : L"");
         C.image = j->image; /* none for TR_LAYOUT: a picture with text cut off is never shown or given */
         memset(&j->image, 0, sizeof j->image);
         if (code == TR_LAYOUT) {
@@ -663,6 +751,22 @@ static void card_paint(HWND h)
                                                                                                      : c->accent_hover;
         round_fill(&s, C.hit[K_COPY_TEXT], (float)cp(8), fill);
         text_at(C.strong, text ? 0xFFFFFF : c->muted, T(TR_COPY_RESULT), C.hit[K_COPY_TEXT], DT_CENTER | DT_END_ELLIPSIS);
+        if (C.sb_on && !IsRectEmpty(&C.sb_thumb)) {
+            bool hot = C.hover == K_SCROLL || C.sb_drag;
+            int tw = MAXI(2, hot ? cp(6) : cp(4));
+            int cx = (C.sb_track.left + C.sb_track.right) / 2;
+            RECT pill = {cx - tw / 2, C.sb_thumb.top, cx + (tw + 1) / 2, C.sb_thumb.bottom};
+            uint32_t col;
+            if (C.high_contrast) {
+                COLORREF sc = GetSysColor(hot ? COLOR_HIGHLIGHT : COLOR_BTNTEXT);
+                col = ((uint32_t)GetRValue(sc) << 16) | ((uint32_t)GetGValue(sc) << 8) | GetBValue(sc);
+            } else if (c == &kDark) {
+                col = hot ? c->muted : 0x545458;
+            } else {
+                col = hot ? c->muted : 0xC7C7CC;
+            }
+            round_fill(&s, pill, tw * 0.5f, col);
+        }
         BitBlt(win, 0, 0, w, h, C.canvas.dc, 0, 0, SRCCOPY);
     }
     EndPaint(h, &ps);
@@ -674,6 +778,10 @@ static void card_close(bool by_user)
 {
     card_cancel();
     spin(false);
+    C.sb_drag = C.sb_on = false;
+    C.sb_wheel = 0;
+    if (C.card && GetCapture() == C.card)
+        ReleaseCapture();
     bool focused = C.card && GetForegroundWindow() == C.card;
     if (C.layer)
         ShowWindow(C.layer, SW_HIDE);
@@ -830,6 +938,29 @@ static int card_hit(POINT p)
     return K_NONE;
 }
 
+static LRESULT CALLBACK edit_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+{
+    if (m == WM_MOUSEWHEEL && C.sb_on) {
+        scroll_by_wheel(wp);
+        return 0;
+    }
+    int prev = C.sb_on ? (int)SendMessageW(h, EM_GETFIRSTVISIBLELINE, 0, 0) : 0;
+    WNDPROC base = C.edit_proc;
+    LRESULT res = base ? CallWindowProcW(base, h, m, wp, lp) : DefWindowProcW(h, m, wp, lp);
+    if (m == WM_VSCROLL || m == WM_KEYDOWN || m == WM_KEYUP || m == WM_LBUTTONUP ||
+        (m == WM_MOUSEMOVE && (wp & MK_LBUTTON)) || m == EM_LINESCROLL || m == EM_SCROLL || m == EM_SETSEL ||
+        m == EM_SCROLLCARET) {
+        if (C.sb_on && (int)SendMessageW(h, EM_GETFIRSTVISIBLELINE, 0, 0) != prev) {
+            scroll_sync();
+            if (C.card)
+                InvalidateRect(C.card, &C.sb_track, FALSE);
+        }
+    } else if (m == WM_NCDESTROY) {
+        C.edit_proc = NULL;
+    }
+    return res;
+}
+
 static LRESULT CALLBACK card_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
 {
     switch (m) {
@@ -852,29 +983,74 @@ static LRESULT CALLBACK card_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     }
     case WM_SETCURSOR:
         if (LOWORD(lp) == HTCLIENT && (HWND)wp == h) {
-            SetCursor(LoadCursorW(NULL, C.hover != K_NONE && key_enabled(C.hover) ? IDC_HAND : IDC_ARROW));
+            bool hand = C.hover != K_NONE && C.hover != K_SCROLL && key_enabled(C.hover);
+            SetCursor(LoadCursorW(NULL, hand ? IDC_HAND : IDC_ARROW));
             return TRUE;
+        }
+        break;
+    case WM_MOUSEWHEEL:
+        if (C.sb_on) {
+            scroll_by_wheel(wp);
+            return 0;
         }
         break;
     case WM_MOUSEMOVE: {
         POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        if (C.sb_drag && C.sb_on && C.edit) {
+            int total = (int)SendMessageW(C.edit, EM_GETLINECOUNT, 0, 0);
+            int first = (int)SendMessageW(C.edit, EM_GETFIRSTVISIBLELINE, 0, 0);
+            RECT cr = {0};
+            GetClientRect(C.edit, &cr);
+            int vis = MAXI(1, (cr.bottom - cr.top) / MAXI(1, C.line_h));
+            int max_first = MAXI(1, total - vis);
+            int track_h = C.sb_track.bottom - C.sb_track.top;
+            int th = C.sb_thumb.bottom - C.sb_thumb.top;
+            int span = MAXI(1, track_h - th);
+            int top = CLAMPI(p.y - C.sb_drag_off, C.sb_track.top, C.sb_track.bottom - th);
+            int target = ((top - C.sb_track.top) * max_first + span / 2) / span;
+            if (target != first)
+                SendMessageW(C.edit, EM_LINESCROLL, 0, target - first);
+            scroll_sync();
+            InvalidateRect(h, &C.sb_track, FALSE);
+            return 0;
+        }
         int at = card_hit(p);
         if (at != C.hover) {
             C.hover = at;
             InvalidateRect(h, NULL, FALSE);
-            SetCursor(LoadCursorW(NULL, at != K_NONE && key_enabled(at) ? IDC_HAND : IDC_ARROW));
+            bool hand = at != K_NONE && at != K_SCROLL && key_enabled(at);
+            SetCursor(LoadCursorW(NULL, hand ? IDC_HAND : IDC_ARROW));
         }
         TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0};
         TrackMouseEvent(&t);
         return 0;
     }
     case WM_MOUSELEAVE:
-        C.hover = C.down = K_NONE;
-        InvalidateRect(h, NULL, FALSE);
+        if (!C.sb_drag) {
+            C.hover = C.down = K_NONE;
+            InvalidateRect(h, NULL, FALSE);
+        }
         return 0;
     case WM_LBUTTONDOWN: {
         POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
         C.down = card_hit(p);
+        if (C.down == K_SCROLL && C.sb_on && C.edit) {
+            if (PtInRect(&C.sb_thumb, p)) {
+                C.sb_drag = true;
+                C.sb_drag_off = p.y - C.sb_thumb.top;
+                SetCapture(h);
+                InvalidateRect(h, &C.sb_track, FALSE);
+            } else {
+                C.down = K_NONE;
+                RECT cr = {0};
+                GetClientRect(C.edit, &cr);
+                int vis = MAXI(1, (cr.bottom - cr.top) / MAXI(1, C.line_h));
+                SendMessageW(C.edit, EM_LINESCROLL, 0, p.y < C.sb_thumb.top ? -vis : vis);
+                scroll_sync();
+                InvalidateRect(h, &C.sb_track, FALSE);
+            }
+            return 0;
+        }
         SetCapture(h);
         InvalidateRect(h, NULL, FALSE);
         return 0;
@@ -882,13 +1058,23 @@ static LRESULT CALLBACK card_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     case WM_LBUTTONUP: {
         POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
         int at = card_hit(p), was = C.down;
+        bool was_sb = C.sb_drag || was == K_SCROLL;
         C.down = K_NONE;
-        ReleaseCapture();
+        C.sb_drag = false;
+        if (GetCapture() == h)
+            ReleaseCapture();
         InvalidateRect(h, NULL, FALSE);
-        if (at != K_NONE && at == was)
+        if (!was_sb && at != K_NONE && at == was)
             card_click(at);
         return 0;
     }
+    case WM_CAPTURECHANGED:
+        if (C.sb_drag || C.down != K_NONE) {
+            C.sb_drag = false;
+            C.down = K_NONE;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        return 0;
     case WM_TIMER:
         if (wp == TIMER_SPIN) {
             C.spin = (C.spin + 1) % 8;
@@ -899,6 +1085,10 @@ static LRESULT CALLBACK card_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     case WM_DESTROY: /* the capture window took it along */
         card_cancel();
         C.busy = false;
+        C.sb_on = C.sb_drag = false;
+        C.sb_wheel = 0;
+        C.sb_track = C.sb_thumb = (RECT){0};
+        C.edit_proc = NULL;
         C.card = C.edit = NULL;
         img_destroy(&C.canvas);
         return 0;
@@ -949,6 +1139,8 @@ static bool card_make(HWND owner, float s)
     config_load(&cfg);
     bool dark = theme_is_dark(cfg.theme);
     C.c = dark ? &kDark : &kLight;
+    HIGHCONTRASTW hc = {sizeof hc};
+    C.high_contrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON) != 0;
     if (C.bg)
         DeleteObject(C.bg);
     C.bg = CreateSolidBrush(cref(C.c->bg));
@@ -975,6 +1167,7 @@ static bool card_make(HWND owner, float s)
     DwmSetWindowAttribute(C.card, 20, &use_dark, sizeof use_dark);
     C.edit = CreateWindowExW(0, L"EDIT", NULL, WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL |
                              ES_NOHIDESEL, 0, 0, 0, 0, C.card, NULL, inst, NULL);
+    C.edit_proc = C.edit ? (WNDPROC)SetWindowLongPtrW(C.edit, GWLP_WNDPROC, (LONG_PTR)edit_proc) : NULL;
     SendMessageW(C.edit, WM_SETFONT, (WPARAM)C.body, 0);
     SendMessageW(C.edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
     return true;
@@ -1003,7 +1196,7 @@ void tr_card_place(HWND owner, RECT at)
     if (!C.card && !card_make(owner, s))
         return;
     prefs_load();
-    SetWindowTextW(C.edit, L"");
+    set_edit_text(L"");
     layer_show();
     spin(true);
     status_set(T(OCR_WORKING), false);
@@ -1016,7 +1209,7 @@ void tr_card_status(const WCHAR *line, const WCHAR *more)
         return;
     spin(false);
     status_set(line, more != NULL);
-    SetWindowTextW(C.edit, more ? more : L""); /* a reason, not a translation to copy */
+    set_edit_text(more ? more : L""); /* a reason, not a translation to copy */
     card_fit(false);
 }
 

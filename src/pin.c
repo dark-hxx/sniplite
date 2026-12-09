@@ -27,7 +27,10 @@ typedef struct Pin {
     int alpha; /* percent, 10..100 */
     bool top;  /* this pin above other windows, whatever the setting for all of them says */
     bool drag;
+    int resize_edge; /* bitmask of PIN_EDGE_* during edge/corner resize */
     POINT drag_pt, win_pt;
+    RECT win_rc;
+    bool esc_down;
     bool rough;    /* shrunk while the wheel turns: stretched the fast way until it rests */
     int saving;    /* save dialogs open for this pin */
     RECT label_rc; /* what the label covers; empty: none shows */
@@ -35,6 +38,8 @@ typedef struct Pin {
     WCHAR label[32];
     struct Pin *next;
 } Pin;
+
+enum { PIN_EDGE_L = 1, PIN_EDGE_R = 2, PIN_EDGE_T = 4, PIN_EDGE_B = 8 };
 
 static struct {
     HINSTANCE inst;
@@ -312,6 +317,47 @@ static void paint(Pin *p)
     EndPaint(p->hwnd, &ps);
 }
 
+static int pin_edge_hit(Pin *p, POINT pt)
+{
+    RECT rc;
+    GetClientRect(p->hwnd, &rc);
+    int b = MAXI(5, (int)lroundf(6.f * pin_scale(p)));
+    int bx = MINI(b, MAXI(0, (rc.right - 8) / 2));
+    int by = MINI(b, MAXI(0, (rc.bottom - 8) / 2));
+    int cx = MINI(b * 2, MAXI(0, (rc.right - 8) / 2));
+    int cy = MINI(b * 2, MAXI(0, (rc.bottom - 8) / 2));
+    int e = 0;
+    if (bx > 0) {
+        if (pt.x < bx) e |= PIN_EDGE_L;
+        else if (pt.x >= rc.right - bx) e |= PIN_EDGE_R;
+    }
+    if (by > 0) {
+        if (pt.y < by) e |= PIN_EDGE_T;
+        else if (pt.y >= rc.bottom - by) e |= PIN_EDGE_B;
+    }
+    if ((e & (PIN_EDGE_L | PIN_EDGE_R)) && !(e & (PIN_EDGE_T | PIN_EDGE_B)) && cy > 0) {
+        if (pt.y < cy) e |= PIN_EDGE_T;
+        else if (pt.y >= rc.bottom - cy) e |= PIN_EDGE_B;
+    } else if ((e & (PIN_EDGE_T | PIN_EDGE_B)) && !(e & (PIN_EDGE_L | PIN_EDGE_R)) && cx > 0) {
+        if (pt.x < cx) e |= PIN_EDGE_L;
+        else if (pt.x >= rc.right - cx) e |= PIN_EDGE_R;
+    }
+    return e;
+}
+
+static const WCHAR *pin_edge_cursor(int e)
+{
+    if (e == (PIN_EDGE_L | PIN_EDGE_T) || e == (PIN_EDGE_R | PIN_EDGE_B))
+        return IDC_SIZENWSE;
+    if (e == (PIN_EDGE_R | PIN_EDGE_T) || e == (PIN_EDGE_L | PIN_EDGE_B))
+        return IDC_SIZENESW;
+    if (e & (PIN_EDGE_L | PIN_EDGE_R))
+        return IDC_SIZEWE;
+    if (e & (PIN_EDGE_T | PIN_EDGE_B))
+        return IDC_SIZENS;
+    return IDC_SIZEALL;
+}
+
 static LRESULT CALLBACK pin_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
 {
     if (m == WM_NCCREATE) {
@@ -359,36 +405,92 @@ static LRESULT CALLBACK pin_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         ReleaseDC(h, dc);
         return 0;
     }
+    case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT && (HWND)wp == h) {
+            POINT pt;
+            GetCursorPos(&pt);
+            ScreenToClient(h, &pt);
+            int e = p->drag ? p->resize_edge : pin_edge_hit(p, pt);
+            SetCursor(LoadCursorW(NULL, pin_edge_cursor(e)));
+            return TRUE;
+        }
+        break;
     case WM_PAINT:
         paint(p);
         return 0;
-    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDOWN: {
+        POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        p->resize_edge = pin_edge_hit(p, pt);
         SetCapture(h);
         p->drag = true;
         GetCursorPos(&p->drag_pt);
-        {
-            RECT wr;
-            GetWindowRect(h, &wr);
-            p->win_pt.x = wr.left;
-            p->win_pt.y = wr.top;
-        }
+        GetWindowRect(h, &p->win_rc);
+        p->win_pt.x = p->win_rc.left;
+        p->win_pt.y = p->win_rc.top;
+        SetCursor(LoadCursorW(NULL, pin_edge_cursor(p->resize_edge)));
         return 0;
+    }
     case WM_MOUSEMOVE:
         if (p->drag) {
             POINT c;
             GetCursorPos(&c);
-            SetWindowPos(h, NULL, p->win_pt.x + c.x - p->drag_pt.x, p->win_pt.y + c.y - p->drag_pt.y, 0, 0,
-                         SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            if (!p->resize_edge) {
+                SetWindowPos(h, NULL, p->win_pt.x + c.x - p->drag_pt.x, p->win_pt.y + c.y - p->drag_pt.y, 0, 0,
+                             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            } else {
+                int e = p->resize_edge;
+                int dx = c.x - p->drag_pt.x, dy = c.y - p->drag_pt.y;
+                int w0 = p->win_rc.right - p->win_rc.left;
+                int h0 = p->win_rc.bottom - p->win_rc.top;
+                int cw = (e & PIN_EDGE_L) ? w0 - dx : (e & PIN_EDGE_R) ? w0 + dx : w0;
+                int ch = (e & PIN_EDGE_T) ? h0 - dy : (e & PIN_EDGE_B) ? h0 + dy : h0;
+                bool has_h = (e & (PIN_EDGE_L | PIN_EDGE_R)) != 0;
+                bool has_v = (e & (PIN_EDGE_T | PIN_EDGE_B)) != 0;
+                float z;
+                if (has_h && has_v) {
+                    double iw = (double)p->img.w, ih = (double)p->img.h;
+                    z = (float)(((double)cw * iw + (double)ch * ih) / (iw * iw + ih * ih));
+                } else if (has_h) {
+                    z = (float)cw / (float)p->img.w;
+                } else {
+                    z = (float)ch / (float)p->img.h;
+                }
+                float maxz = fminf(16.f, 16000.f / (float)MAXI(p->img.w, p->img.h));
+                z = fmaxf(0.05f, fminf(z, maxz));
+                int nw = MAXI(8, (int)lroundf((float)p->img.w * z));
+                int nh = MAXI(8, (int)lroundf((float)p->img.h * z));
+                int nx = (e & PIN_EDGE_L) ? p->win_rc.right - nw
+                       : (e & PIN_EDGE_R) ? p->win_rc.left
+                                          : (p->win_rc.left + p->win_rc.right - nw) / 2;
+                int ny = (e & PIN_EDGE_T) ? p->win_rc.bottom - nh
+                       : (e & PIN_EDGE_B) ? p->win_rc.top
+                                          : (p->win_rc.top + p->win_rc.bottom - nh) / 2;
+                p->zoom = z;
+                SetWindowPos(h, NULL, nx, ny, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE);
+                p->rough = nw < p->img.w;
+                InvalidateRect(h, NULL, FALSE);
+                WCHAR t[16];
+                wsprintfW(t, L"%d%%", (int)lroundf(z * 100.f));
+                flash_label(p, t);
+            }
         }
         return 0;
     case WM_LBUTTONUP:
-        if (p->drag) {
-            p->drag = false;
-            ReleaseCapture();
-        }
-        return 0;
     case WM_CAPTURECHANGED:
-        p->drag = false;
+        if (p->drag) {
+            bool was_rough = p->rough;
+            p->drag = false;
+            p->resize_edge = 0;
+            if (m == WM_LBUTTONUP)
+                ReleaseCapture();
+            if (was_rough) {
+                p->rough = false;
+                KillTimer(h, TIMER_REST);
+                InvalidateRect(h, NULL, FALSE);
+            }
+        } else {
+            p->resize_edge = 0;
+        }
         return 0;
     case WM_LBUTTONDBLCLK:
         DestroyWindow(h);
@@ -406,16 +508,26 @@ static LRESULT CALLBACK pin_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         }
         return 0;
     }
+    case WM_KILLFOCUS:
+        p->esc_down = false;
+        break;
     case WM_KEYDOWN: {
         bool ctrl = GetKeyState(VK_CONTROL) < 0;
-        if (wp == VK_ESCAPE)
-            DestroyWindow(h);
-        else if (ctrl && wp == 'C')
+        if (wp == VK_ESCAPE) {
+            if (!(lp & (1L << 30)))
+                p->esc_down = true;
+        } else if (ctrl && wp == 'C')
             pin_copy(p);
         else if (ctrl && wp == 'S')
             pin_save(p);
         return 0;
     }
+    case WM_KEYUP:
+        if (wp == VK_ESCAPE && p->esc_down) {
+            p->esc_down = false;
+            DestroyWindow(h);
+        }
+        return 0;
     case WM_CONTEXTMENU: {
         POINT at = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
         if (at.x == -1 && at.y == -1) {

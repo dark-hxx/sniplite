@@ -584,6 +584,9 @@ FUNC ov_cancel
         mov byte ptr OV(OV_EXPANDING), 0
         mov byte ptr OV(OV_EXPAND_SKIP), 0
         SNAP_END
+        call ov_more_hide
+        call ov_preview_hide
+        mov byte ptr [rip + ov_esc_down], 0
         cmp byte ptr [rip + ocr_panel_on], 0
         je .Lca_nopanel
         call ocr_hide                   /* the text panel goes with the capture */
@@ -1613,6 +1616,9 @@ ENDF
 FUNC back_to_select
         ALLOC 40
         ENDPROLOG
+        call ov_more_hide
+        call ov_preview_hide
+        mov byte ptr [rip + ov_esc_down], 0
         xor ecx, ecx
         call text_end
         call annos_reset
@@ -1735,6 +1741,9 @@ FUNC set_tool
         ALLOC 32
         ENDPROLOG
         mov ebx, ecx
+        call ov_more_hide
+        call ov_preview_hide
+        mov byte ptr [rip + ov_esc_down], 0
         mov ecx, 1
         call text_end
         call pick_clear
@@ -2797,6 +2806,11 @@ FUNC on_button
         ALLOC 32
         ENDPROLOG
         mov ebx, ecx
+        call ov_preview_hide
+        cmp ebx, B_MORE
+        je 0f
+        call ov_more_hide
+0:      mov ecx, ebx
         call ov_style_command
         test al, al
         jnz .Lob_refresh

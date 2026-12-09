@@ -85,6 +85,7 @@ static void show_tip(HWND anchor, const WCHAR *msg, bool timed);
 static void hide_tip(void);
 static int pref_alert(const WCHAR *text, bool ask);
 #include "preferences_style.inc"
+static bool apply_toolbar(void);
 static void layout_pages(void);
 static void select_page(int i);
 static void populate_page(int i);
@@ -1159,7 +1160,8 @@ static void set_language(int lang)
 }
 
 /* One scalar carries the saved layout to the daemon without a second INI read.
- * Each entry is a four-bit tool ID with its enabled flag in bit four. */
+ * Each entry is a four-bit tool ID with its enabled flag in bit four; bit 55
+ * carries toolbar_fold. Actions fit in 8 four-bit slots (ID bits 0..2, enabled bit 3). */
 static bool apply_toolbar(void)
 {
     if (!save_settings())
@@ -1170,14 +1172,29 @@ static bool apply_toolbar(void)
         unsigned entry = tool | ((S.cfg.toolbar.enabled & (1u << tool)) ? 16u : 0u);
         packed = (packed << 5) | entry;
     }
+    if (S.cfg.toolbar.fold)
+        packed |= 1ULL << (T_LAST * 5);
     notify_daemon(SETTINGS_TOOLBAR, (LPARAM)packed);
+
+    uint64_t apacked = 0;
+    for (int i = TB_ACT_COUNT - 1; i >= 0; i--) {
+        unsigned act = S.cfg.toolbar.action_order[i];
+        unsigned entry = act | ((S.cfg.toolbar.action_enabled & (1u << act)) ? 8u : 0u);
+        apacked = (apacked << 4) | entry;
+    }
+    notify_daemon(SETTINGS_TOOLBAR_ACTIONS, (LPARAM)apacked);
+
+    uint64_t mpacked = ((uint64_t)(S.cfg.toolbar.folded >> T_RECT) & ((1ULL << T_LAST) - 1)) |
+                       ((uint64_t)(S.cfg.toolbar.action_folded & ((1u << TB_ACT_COUNT) - 1u)) << 16);
+    notify_daemon(SETTINGS_TOOLBAR_MORE, (LPARAM)mpacked);
     return true;
 }
 
 bool settings_read_toolbar(ToolbarLayout *layout, uint64_t packed)
 {
-    _Static_assert(T_LAST * 5 <= 64 && T_LAST < 16, "toolbar layout fits in LPARAM");
-    ToolbarLayout saved = {0};
+    _Static_assert(T_LAST * 5 + 1 <= 64 && T_LAST < 16, "toolbar layout fits in LPARAM");
+    ToolbarLayout saved = *layout;
+    saved.enabled = 0;
     unsigned seen = 0;
     for (int i = 0; i < T_LAST; i++, packed >>= 5) {
         unsigned tool = packed & 15;
@@ -1188,31 +1205,36 @@ bool settings_read_toolbar(ToolbarLayout *layout, uint64_t packed)
         if (packed & 16)
             saved.enabled |= 1u << tool;
     }
+    saved.fold = (packed & 1u) != 0;
     *layout = saved;
     return true;
 }
 
-static void toolbar_selection(HWND page, int at)
+bool settings_read_toolbar_actions(ToolbarLayout *layout, uint64_t packed)
 {
-    int tool = S.cfg.toolbar.order[at];
-    CheckDlgButton(page, PREF_TOOL_ENABLED, (S.cfg.toolbar.enabled & (1u << tool)) != 0);
-    EnableWindow(GetDlgItem(page, PREF_TOOL_UP), at > 0);
-    EnableWindow(GetDlgItem(page, PREF_TOOL_DOWN), at + 1 < COUNTOF(S.cfg.toolbar.order));
+    _Static_assert(TB_ACT_COUNT * 4 <= 64 && TB_ACT_COUNT <= 8, "action layout fits in LPARAM");
+    ToolbarLayout saved = *layout;
+    saved.action_enabled = 0;
+    unsigned seen = 0;
+    for (int i = 0; i < TB_ACT_COUNT; i++, packed >>= 4) {
+        unsigned act = packed & 7;
+        if (act >= TB_ACT_COUNT || (seen & (1u << act)))
+            return false;
+        seen |= 1u << act;
+        saved.action_order[i] = (uint8_t)act;
+        if (packed & 8)
+            saved.action_enabled |= 1u << act;
+    }
+    *layout = saved;
+    return true;
 }
 
-static void toolbar_choices(HWND page, int at)
+bool settings_read_toolbar_more(ToolbarLayout *layout, uint64_t packed)
 {
-    _Static_assert(S_TIP_TOOL11 - S_TIP_TOOL1 == T_LAST - T_RECT, "annotation tool captions");
-    HWND list = GetDlgItem(page, PREF_TOOL_PICK);
-    SendMessageW(list, CB_RESETCONTENT, 0, 0);
-    for (int i = 0; i < COUNTOF(S.cfg.toolbar.order); i++) {
-        WCHAR label[96];
-        int tool = S.cfg.toolbar.order[i];
-        wsprintfW(label, L"%d. %s", i + 1, g_tr[S_TIP_TOOL1 + tool - T_RECT]);
-        SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)label);
-    }
-    SendMessageW(list, CB_SETCURSEL, at, 0);
-    toolbar_selection(page, at);
+    _Static_assert(T_LAST <= 16 && TB_ACT_COUNT <= 16, "more masks fit in LPARAM");
+    layout->folded = (unsigned)((packed & ((1ULL << T_LAST) - 1)) << T_RECT);
+    layout->action_folded = (unsigned)((packed >> 16) & ((1u << TB_ACT_COUNT) - 1u));
+    return true;
 }
 
 bool settings_set_switch(Config *cfg, int id, bool on)
@@ -1254,12 +1276,6 @@ static void page_command(HWND page, int id, int code, HWND ctl)
             S.cfg.rec_fps = rec_frame_rates[value];
         } else S.cfg.rec_audio = value;
         apply();
-        return;
-    }
-    if (id == PREF_TOOL_PICK && code == CBN_SELCHANGE) {
-        int at = (int)SendMessageW(ctl, CB_GETCURSEL, 0, 0);
-        if (at != CB_ERR)
-            toolbar_selection(page, at);
         return;
     }
     if (id == IDC_LANG) {
@@ -1318,31 +1334,12 @@ static void page_command(HWND page, int id, int code, HWND ctl)
         }
     }
     switch (id) {
-    case PREF_TOOL_ENABLED:
-    case PREF_TOOL_UP:
-    case PREF_TOOL_DOWN: {
-        int at = (int)SendDlgItemMessageW(page, PREF_TOOL_PICK, CB_GETCURSEL, 0, 0);
-        if (at == CB_ERR)
-            break;
-        int tool = S.cfg.toolbar.order[at];
-        if (id == PREF_TOOL_ENABLED) {
-            unsigned bit = 1u << tool;
-            if (IsDlgButtonChecked(page, id) == BST_CHECKED)
-                S.cfg.toolbar.enabled |= bit;
-            else
-                S.cfg.toolbar.enabled &= ~bit;
-            apply_toolbar();
-        } else {
-            int to = at + (id == PREF_TOOL_UP ? -1 : 1);
-            if (to >= 0 && to < COUNTOF(S.cfg.toolbar.order)) {
-                S.cfg.toolbar.order[at] = S.cfg.toolbar.order[to];
-                S.cfg.toolbar.order[to] = (uint8_t)tool;
-                if (apply_toolbar())
-                    toolbar_choices(page, to);
-            }
-        }
+    case PREF_TOOL_FOLD:
+        S.cfg.toolbar.fold = IsDlgButtonChecked(page, PREF_TOOL_FOLD) == BST_CHECKED;
+        apply_toolbar();
+        InvalidateRect(GetDlgItem(page, PREF_TOOL_LIST), NULL, FALSE);
+        InvalidateRect(GetDlgItem(page, PREF_ACTION_LIST), NULL, FALSE);
         break;
-    }
     case PREF_TRANSLATE:
         translate_manage(S.dlg);
         break;
@@ -1476,7 +1473,9 @@ static void page_command(HWND page, int id, int code, HWND ctl)
             }
         } else if (page == S.page[PG_CAPTURE]) {
             S.cfg.toolbar = d.toolbar;
-            toolbar_choices(page, 0);
+            CheckDlgButton(page, PREF_TOOL_FOLD, d.toolbar.fold ? BST_CHECKED : BST_UNCHECKED);
+            InvalidateRect(GetDlgItem(page, PREF_TOOL_LIST), NULL, FALSE);
+            InvalidateRect(GetDlgItem(page, PREF_ACTION_LIST), NULL, FALSE);
             S.cfg.gdi = d.gdi;
             CheckRadioButton(page, IDC_DXGI, IDC_GDI, d.gdi ? IDC_GDI : IDC_DXGI);
             S.cfg.detect = d.detect;
@@ -2082,8 +2081,11 @@ static LRESULT CALLBACK scroll_control(HWND h, UINT m, WPARAM wp, LPARAM lp, UIN
             return 0;
         }
     }
-    if (m == WM_SETFOCUS)
-        reveal_control(h);
+    if (m == WM_SETFOCUS) {
+        int cid = GetDlgCtrlID(h);
+        if (cid != PREF_TOOL_LIST && cid != PREF_ACTION_LIST)
+            reveal_control(h);
+    }
     if ((m == WM_MOUSEWHEEL || m == WM_MOUSEHWHEEL) && !SendMessageW(h, CB_GETDROPPEDSTATE, 0, 0) && scroll_wheel(m, wp))
         return 0;
     if (m == WM_KEYDOWN && (wp == VK_PRIOR || wp == VK_NEXT) &&
@@ -2091,6 +2093,513 @@ static LRESULT CALLBACK scroll_control(HWND h, UINT m, WPARAM wp, LPARAM lp, UIN
         scroll_request(SB_VERT, wp == VK_PRIOR ? SB_PAGEUP : SB_PAGEDOWN))
         return 0;
     return S.subclass_default(h, m, wp, lp);
+}
+
+enum { LIST_MAX = T_LAST > TB_ACT_COUNT ? T_LAST : TB_ACT_COUNT };
+static const uint8_t kActionBtns[TB_ACT_COUNT] = {
+    [TB_ACT_PIN] = B_PIN,
+    [TB_ACT_SAVE] = B_SAVE,
+    [TB_ACT_TRANSLATE] = B_TRANSLATE,
+    [TB_ACT_OCR] = B_OCR,
+    [TB_ACT_OCRCOPY] = B_OCRCOPY,
+    [TB_ACT_LONG] = B_LONG,
+    [TB_ACT_REC] = B_REC,
+    [TB_ACT_GIF] = B_GIF,
+};
+static bool is_action_list(HWND h) { return GetDlgCtrlID(h) == PREF_ACTION_LIST; }
+static int list_count(HWND h) { return is_action_list(h) ? TB_ACT_COUNT : T_LAST; }
+static uint8_t *list_order(HWND h)
+{
+    return is_action_list(h) ? S.cfg.toolbar.action_order : S.cfg.toolbar.order;
+}
+static unsigned *list_enabled(HWND h)
+{
+    return is_action_list(h) ? &S.cfg.toolbar.action_enabled : &S.cfg.toolbar.enabled;
+}
+static unsigned *list_folded(HWND h)
+{
+    return is_action_list(h) ? &S.cfg.toolbar.action_folded : &S.cfg.toolbar.folded;
+}
+
+enum { HIT_ROW = 0, HIT_FOLD = 1, HIT_SWITCH = 2 };
+
+typedef struct {
+    int focus_row, hover_row, hover_part, press_row, press_part, drag_src, drag_dst, drag_y, press_y;
+    bool dragging;
+    ToolbarLayout backup;
+} ToolListState;
+
+static void toollist_split_tip(bool actions, int item, const WCHAR **name, int *nlen, const WCHAR **sc)
+{
+    _Static_assert(IC_TRANSLATE - IC_UNDO == B_TRANSLATE - B_UNDO, "action icon order");
+    _Static_assert(S_TIP_TRANSLATE - S_TIP_UNDO == B_TRANSLATE - B_UNDO, "action tip order");
+    const WCHAR *txt = actions ? g_tr[S_TIP_UNDO + (kActionBtns[item] - B_UNDO)] : g_tr[S_TIP_TOOL1 + item - T_RECT];
+    *name = txt ? txt : L"";
+    const WCHAR *gap = txt ? wcsstr(txt, L"  ") : NULL;
+    if (gap) {
+        *nlen = (int)(gap - txt);
+        const WCHAR *p = gap;
+        while (*p == L' ')
+            p++;
+        *sc = *p ? p : NULL;
+    } else {
+        *nlen = lstrlenW(*name);
+        *sc = NULL;
+    }
+}
+
+static int toollist_fold_width(HWND h)
+{
+    int w = dip(h, 52);
+    HDC dc = GetDC(h);
+    if (dc) {
+        HGDIOBJ old = SelectObject(dc, style.body);
+        SIZE s1 = {0}, s2 = {0};
+        const WCHAR *a = T(P_TOOL_BAR), *b = T(P_TOOL_MORE);
+        GetTextExtentPoint32W(dc, a, lstrlenW(a), &s1);
+        GetTextExtentPoint32W(dc, b, lstrlenW(b), &s2);
+        SelectObject(dc, old);
+        ReleaseDC(h, dc);
+        w = MAXI(s1.cx, s2.cx) + dip(h, 18);
+    }
+    return CLAMPI(w, dip(h, 46), dip(h, 84));
+}
+
+static RECT toollist_fold_rect(HWND h, RECT row)
+{
+    int pw = toollist_fold_width(h), ph = dip(h, 24);
+    int right = row.right - dip(h, 53);
+    int top = row.top + (row.bottom - row.top - ph) / 2;
+    return (RECT){right - pw, top, right, top + ph};
+}
+
+static int toollist_hit_part(HWND h, int x)
+{
+    RECT rc;
+    GetClientRect(h, &rc);
+    if (x >= rc.right - dip(h, 51))
+        return HIT_SWITCH;
+    if (S.cfg.toolbar.fold) {
+        RECT fr = toollist_fold_rect(h, (RECT){0, 0, rc.right, dip(h, 40)});
+        if (x >= fr.left - dip(h, 2) && x <= fr.right + dip(h, 2))
+            return HIT_FOLD;
+    }
+    return HIT_ROW;
+}
+
+static void reveal_tool_row(HWND h, int row)
+{
+    if (!S.viewport || S.active_page < 0 || !IsChild(S.page[S.active_page], h))
+        return;
+    RECT view;
+    if (!GetClientRect(S.viewport, &view))
+        return;
+    int rh = MAXI(1, dip(h, 40));
+    RECT r = {0, row * rh, 1, (row + 1) * rh};
+    MapWindowPoints(h, S.viewport, (POINT *)&r, 2);
+    SCROLLINFO info;
+    if (scroll_info(SB_VERT, &info)) {
+        int delta = r.top < 0 ? r.top : MAXI(0, r.bottom - view.bottom);
+        if (delta)
+            scroll_to(SB_VERT, &info, info.nPos + delta);
+    }
+}
+
+static void draw_tool_row(HWND h, HDC dc, RECT row, bool actions, int item, bool enabled, bool folded, bool hovered,
+                          bool fold_hot, bool lifted, bool focused)
+{
+    COLORREF bg = lifted  ? tone(style.card, style.ink, style.dark ? 22 : 12)
+                : hovered ? tone(style.card, style.ink, style.dark ? 12 : 8)
+                          : style.card;
+    if (lifted || hovered)
+        px_round((float)row.left, (float)row.top + 1.f, (float)row.right, (float)row.bottom - 1.f, (float)dip(h, 6), bg);
+    if (lifted)
+        px_shape((float)row.left, (float)row.top + 1.f, (float)row.right, (float)row.bottom - 1.f, (float)dip(h, 6), 1.f,
+                 style.line);
+
+    float dr = MAXI(1.0f, (float)dip(h, 12) / 10.f);
+    float gy = (row.top + row.bottom) * 0.5f;
+    COLORREF grip = enabled ? tone(bg, style.muted, 210) : tone(bg, style.muted, 140);
+    for (int rr = -1; rr <= 1; rr++) {
+        float cy = gy + (float)(rr * dip(h, 4));
+        for (int cc = 0; cc < 2; cc++) {
+            float cx = (float)(row.left + dip(h, 4)) + dr + (float)(cc * dip(h, 4));
+            px_round(cx - dr, cy - dr, cx + dr, cy + dr, dr, grip);
+        }
+    }
+
+    int isz = dip(h, 16), ix = row.left + dip(h, 20);
+    RECT ibox = {ix, row.top, ix + isz, row.bottom};
+    int icon = actions ? IC_UNDO + (kActionBtns[item] - B_UNDO) : IC_RECT + item - T_RECT;
+    pref_icon(ibox, icon, enabled ? style.ink : style.muted);
+
+    int sw_pad = dip(h, 3);
+    RECT sw_rc = {row.left, row.top, row.right - sw_pad, row.bottom};
+    draw_switch(h, sw_rc, enabled, true, bg);
+
+    bool show_fold = S.cfg.toolbar.fold;
+    RECT fr = {0};
+    COLORREF pill_txt = style.muted;
+    if (show_fold) {
+        fr = toollist_fold_rect(h, row);
+        COLORREF pill_bg, pill_bd;
+        if (!enabled) {
+            pill_bg = tone(bg, style.ink, style.dark ? 10 : 6);
+            pill_bd = tone(bg, style.line, 160);
+            pill_txt = style.muted;
+        } else if (!folded) {
+            pill_bg = tone(bg, style.accent, style.dark ? (fold_hot ? 66 : 48) : (fold_hot ? 38 : 24));
+            pill_bd = style.high ? style.ink : tone(bg, style.accent, style.dark ? 110 : 90);
+            pill_txt = style.high ? style.ink : (style.dark ? tone(style.ink, style.accent, 140) : style.accent);
+        } else {
+            pill_bg = tone(bg, style.ink, style.dark ? (fold_hot ? 28 : 16) : (fold_hot ? 18 : 10));
+            pill_bd = style.line;
+            pill_txt = fold_hot ? style.ink : style.muted;
+        }
+        float pr = (float)dip(h, 12);
+        px_round((float)fr.left, (float)fr.top, (float)fr.right, (float)fr.bottom, pr, pill_bg);
+        px_shape((float)fr.left, (float)fr.top, (float)fr.right, (float)fr.bottom, pr, 1.f, pill_bd);
+    }
+
+    int tx0 = ix + isz + dip(h, 10);
+    int tx1 = show_fold ? fr.left - dip(h, 10) : row.right - sw_pad - dip(h, 40) - dip(h, 12);
+    HGDIOBJ old = SelectObject(dc, style.body);
+    SetBkMode(dc, TRANSPARENT);
+    if (tx1 > tx0) {
+        const WCHAR *name, *sc;
+        int nlen;
+        toollist_split_tip(actions, item, &name, &nlen, &sc);
+        int sc_w = 0;
+        if (sc) {
+            SIZE sz = {0};
+            if (GetTextExtentPoint32W(dc, sc, lstrlenW(sc), &sz))
+                sc_w = sz.cx;
+        }
+        bool show_sc = sc && (tx1 - tx0 >= sc_w + dip(h, 64));
+        RECT nr = {tx0, row.top, tx1 - (show_sc ? sc_w + dip(h, 10) : 0), row.bottom};
+        SetTextColor(dc, enabled ? style.ink : style.muted);
+        DrawTextW(dc, name, nlen, &nr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        if (show_sc) {
+            RECT sr = {tx1 - sc_w, row.top, tx1, row.bottom};
+            SetTextColor(dc, style.muted);
+            DrawTextW(dc, sc, -1, &sr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        }
+    }
+    if (show_fold) {
+        SetTextColor(dc, pill_txt);
+        DrawTextW(dc, folded ? T(P_TOOL_MORE) : T(P_TOOL_BAR), -1, &fr,
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+    SelectObject(dc, old);
+    if (focused)
+        focus_ring(h, dc, (RECT){row.left + 1, row.top + 1, row.right - 1, row.bottom - 1}, dip(h, 6),
+                   style.high ? style.ink : style.accent);
+}
+
+static void draw_tool_list(HWND h, HDC dc)
+{
+    ToolListState *st = (ToolListState *)GetWindowLongPtrW(h, GWLP_USERDATA);
+    RECT rc;
+    GetClientRect(h, &rc);
+    SetDCBrushColor(dc, style.card);
+    FillRect(dc, &rc, GetStockObject(DC_BRUSH));
+    if (!st)
+        return;
+
+    int rh = MAXI(1, dip(h, 40));
+    bool actions = is_action_list(h);
+    int count = actions ? TB_ACT_COUNT : T_LAST;
+    const uint8_t *src_order = list_order(h);
+    unsigned en_mask = *list_enabled(h);
+    unsigned fold_mask = *list_folded(h);
+    int order[LIST_MAX];
+    for (int i = 0; i < count; i++)
+        order[i] = src_order[i];
+    int dragged_item = (st->dragging && st->drag_src >= 0 && st->drag_src < count) ? order[st->drag_src] : -1;
+    if (st->dragging && dragged_item >= 0 && st->drag_dst >= 0 && st->drag_dst < count && st->drag_src != st->drag_dst) {
+        int tmp = order[st->drag_src];
+        if (st->drag_src < st->drag_dst)
+            for (int i = st->drag_src; i < st->drag_dst; i++) order[i] = order[i + 1];
+        else
+            for (int i = st->drag_src; i > st->drag_dst; i--) order[i] = order[i - 1];
+        order[st->drag_dst] = tmp;
+    }
+
+    bool show_key = show_focus(h);
+    for (int i = 0; i < count; i++) {
+        RECT row = {0, i * rh, rc.right, (i + 1) * rh};
+        if (i > 0) {
+            SetDCBrushColor(dc, style.line);
+            FillRect(dc, &(RECT){0, row.top, rc.right, row.top + 1}, GetStockObject(DC_BRUSH));
+        }
+        if (st->dragging && i == st->drag_dst) {
+            px_round((float)row.left, (float)row.top + 1.f, (float)row.right, (float)row.bottom - 1.f,
+                     (float)dip(h, 6), tone(style.card, style.accent, 18));
+            continue;
+        }
+        int item = order[i];
+        bool en = (en_mask & (1u << item)) != 0;
+        bool fd = (fold_mask & (1u << item)) != 0;
+        bool hov = !st->dragging && st->hover_row == i;
+        bool fhot = hov && st->hover_part == HIT_FOLD;
+        draw_tool_row(h, dc, row, actions, item, en, fd, hov, fhot, false, show_key && st->focus_row == i);
+    }
+
+    if (st->dragging && dragged_item >= 0) {
+        int top = CLAMPI(st->drag_y - rh / 2, 0, MAXI(0, rc.bottom - rh));
+        RECT row = {0, top, rc.right, top + rh};
+        bool en = (en_mask & (1u << dragged_item)) != 0;
+        bool fd = (fold_mask & (1u << dragged_item)) != 0;
+        draw_tool_row(h, dc, row, actions, dragged_item, en, fd, true, false, true, false);
+    }
+}
+
+static LRESULT CALLBACK toollist_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+{
+    ToolListState *st = (ToolListState *)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (m == WM_NCCREATE) {
+        st = mem_alloc(sizeof *st);
+        if (!st)
+            return FALSE;
+        st->hover_row = st->press_row = st->drag_src = st->drag_dst = -1;
+        st->hover_part = st->press_part = HIT_ROW;
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)st);
+        return TRUE;
+    }
+    if (!st)
+        return DefWindowProcW(h, m, wp, lp);
+
+    int rh = MAXI(1, dip(h, 40));
+    int count = list_count(h);
+    track_key_focus(m, wp);
+    switch (m) {
+    case WM_NCDESTROY:
+        SetWindowLongPtrW(h, GWLP_USERDATA, 0);
+        mem_free(st);
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+    case WM_PRINTCLIENT: {
+        PAINTSTRUCT ps;
+        HDC dc = m == WM_PAINT ? BeginPaint(h, &ps) : (HDC)wp;
+        paint_control(h, dc, draw_tool_list);
+        if (m == WM_PAINT)
+            EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT && (HWND)wp == h) {
+            POINT p;
+            GetCursorPos(&p);
+            ScreenToClient(h, &p);
+            SetCursor(LoadCursorW(NULL, st->dragging ? IDC_SIZENS : toollist_hit_part(h, p.x) != HIT_ROW ? IDC_HAND : IDC_ARROW));
+            return TRUE;
+        }
+        break;
+    case WM_SETFOCUS:
+        if (style.key_focus)
+            reveal_tool_row(h, st->focus_row);
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_KILLFOCUS:
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_GETDLGCODE:
+        if (wp == VK_ESCAPE && st->dragging)
+            return DLGC_WANTMESSAGE;
+        return DLGC_WANTARROWS | DLGC_WANTCHARS;
+    case WM_LBUTTONDOWN: {
+        POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        if (style.key_focus) {
+            HWND prev = GetFocus();
+            style.key_focus = false;
+            if (prev && prev != h)
+                InvalidateRect(prev, NULL, FALSE);
+        }
+        if (!(SendMessageW(S.dlg, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+            SendMessageW(S.dlg, WM_CHANGEUISTATE, MAKEWPARAM(UIS_SET, UISF_HIDEFOCUS), 0);
+        SetFocus(h);
+        int row = CLAMPI(p.y < 0 ? 0 : p.y / rh, 0, count - 1);
+        st->focus_row = row;
+        st->press_row = row;
+        st->press_y = p.y;
+        st->drag_y = p.y;
+        st->press_part = toollist_hit_part(h, p.x);
+        st->dragging = false;
+        SetCapture(h);
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        if (st->press_row >= 0 && st->press_part == HIT_ROW) {
+            int dy = p.y >= st->press_y ? p.y - st->press_y : st->press_y - p.y;
+            if (!st->dragging && dy >= dip(h, 4)) {
+                st->dragging = true;
+                st->drag_src = st->press_row;
+                st->drag_dst = st->press_row;
+                st->backup = S.cfg.toolbar;
+                SetTimer(h, 1, 30, NULL);
+            }
+            if (st->dragging) {
+                st->drag_y = p.y;
+                st->drag_dst = CLAMPI(p.y < 0 ? 0 : p.y / rh, 0, count - 1);
+                InvalidateRect(h, NULL, FALSE);
+                return 0;
+            }
+        }
+        int at = (p.y >= 0 && p.y < count * rh) ? p.y / rh : -1;
+        int part = at >= 0 ? toollist_hit_part(h, p.x) : HIT_ROW;
+        if (at != st->hover_row || part != st->hover_part) {
+            st->hover_row = at;
+            st->hover_part = part;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0};
+        TrackMouseEvent(&t);
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        if (!st->dragging && (st->hover_row != -1 || st->hover_part != HIT_ROW)) {
+            st->hover_row = -1;
+            st->hover_part = HIT_ROW;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        return 0;
+    case WM_TIMER:
+        if (wp == 1 && st->dragging && S.viewport) {
+            POINT cp;
+            GetCursorPos(&cp);
+            POINT vp = cp, hp = cp;
+            ScreenToClient(S.viewport, &vp);
+            ScreenToClient(h, &hp);
+            RECT vrc;
+            GetClientRect(S.viewport, &vrc);
+            int margin = dip(h, 28);
+            bool moved = false;
+            if (vp.y < margin)
+                moved = scroll_request(SB_VERT, SB_LINEUP);
+            else if (vp.y > vrc.bottom - margin)
+                moved = scroll_request(SB_VERT, SB_LINEDOWN);
+            if (moved) {
+                ScreenToClient(h, &cp);
+                st->drag_y = cp.y;
+                st->drag_dst = CLAMPI(cp.y < 0 ? 0 : cp.y / rh, 0, count - 1);
+                InvalidateRect(h, NULL, FALSE);
+            } else if (hp.y != st->drag_y) {
+                st->drag_y = hp.y;
+                st->drag_dst = CLAMPI(hp.y < 0 ? 0 : hp.y / rh, 0, count - 1);
+                InvalidateRect(h, NULL, FALSE);
+            }
+        }
+        return 0;
+    case WM_LBUTTONUP: {
+        POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        if (st->dragging) {
+            int src = st->drag_src, dst = st->drag_dst;
+            st->dragging = false;
+            st->press_row = st->drag_src = st->drag_dst = -1;
+            st->press_part = HIT_ROW;
+            KillTimer(h, 1);
+            if (GetCapture() == h)
+                ReleaseCapture();
+            if (src != dst && src >= 0 && dst >= 0 && src < count && dst < count) {
+                uint8_t *ord = list_order(h);
+                uint8_t moved = ord[src];
+                if (src < dst)
+                    for (int i = src; i < dst; i++) ord[i] = ord[i + 1];
+                else
+                    for (int i = src; i > dst; i--) ord[i] = ord[i - 1];
+                ord[dst] = moved;
+                st->focus_row = dst;
+                apply_toolbar();
+            }
+            InvalidateRect(h, NULL, FALSE);
+            return 0;
+        }
+        int was_part = st->press_part;
+        int was_row = st->press_row;
+        st->press_part = HIT_ROW;
+        st->press_row = -1;
+        if (GetCapture() == h)
+            ReleaseCapture();
+        if (was_part != HIT_ROW && was_row >= 0 && was_row < count) {
+            int at = p.y < 0 ? -1 : p.y / rh;
+            if (at == was_row && toollist_hit_part(h, p.x) == was_part) {
+                int item = list_order(h)[was_row];
+                if (was_part == HIT_SWITCH) {
+                    *list_enabled(h) ^= 1u << item;
+                    apply_toolbar();
+                } else if (was_part == HIT_FOLD && S.cfg.toolbar.fold) {
+                    *list_folded(h) ^= 1u << item;
+                    apply_toolbar();
+                }
+            }
+        }
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    }
+    case WM_RBUTTONDOWN:
+    case WM_CAPTURECHANGED:
+        if (st->dragging) {
+            S.cfg.toolbar = st->backup;
+            st->dragging = false;
+            KillTimer(h, 1);
+        }
+        st->press_part = HIT_ROW;
+        st->press_row = st->drag_src = st->drag_dst = -1;
+        if (m == WM_RBUTTONDOWN && GetCapture() == h)
+            ReleaseCapture();
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_KEYDOWN:
+    case WM_SYSKEYDOWN: {
+        if (wp == VK_ESCAPE && st->dragging) {
+            S.cfg.toolbar = st->backup;
+            st->dragging = false;
+            KillTimer(h, 1);
+            st->press_part = HIT_ROW;
+            st->press_row = st->drag_src = st->drag_dst = -1;
+            if (GetCapture() == h)
+                ReleaseCapture();
+            InvalidateRect(h, NULL, FALSE);
+            return 0;
+        }
+        if (wp == VK_UP || wp == VK_DOWN) {
+            int dir = wp == VK_UP ? -1 : 1;
+            int next = CLAMPI(st->focus_row + dir, 0, count - 1);
+            bool alt = (m == WM_SYSKEYDOWN && (lp & (1L << 29))) || GetKeyState(VK_MENU) < 0;
+            if (alt && next != st->focus_row) {
+                uint8_t *ord = list_order(h);
+                uint8_t tmp = ord[st->focus_row];
+                ord[st->focus_row] = ord[next];
+                ord[next] = tmp;
+                st->focus_row = next;
+                apply_toolbar();
+            } else {
+                st->focus_row = next;
+            }
+            style.key_focus = true;
+            SendMessageW(S.dlg, WM_CHANGEUISTATE, MAKEWPARAM(UIS_CLEAR, UISF_HIDEFOCUS), 0);
+            reveal_tool_row(h, st->focus_row);
+            InvalidateRect(h, NULL, FALSE);
+            return 0;
+        }
+        if (wp == VK_SPACE && !st->dragging) {
+            int item = list_order(h)[st->focus_row];
+            if (S.cfg.toolbar.fold && GetKeyState(VK_SHIFT) < 0)
+                *list_folded(h) ^= 1u << item;
+            else
+                *list_enabled(h) ^= 1u << item;
+            apply_toolbar();
+            InvalidateRect(h, NULL, FALSE);
+            return 0;
+        }
+        break;
+    }
+    }
+    return DefWindowProcW(h, m, wp, lp);
 }
 
 #include "preferences_pages.inc"
@@ -2250,7 +2759,9 @@ static void populate_page(int i)
         CheckDlgButton(p, IDC_OPEN_CAPTURE, S.cfg.open_capture);
         break;
     case PG_CAPTURE:
-        toolbar_choices(p, 0);
+        CheckDlgButton(p, PREF_TOOL_FOLD, S.cfg.toolbar.fold);
+        InvalidateRect(GetDlgItem(p, PREF_TOOL_LIST), NULL, FALSE);
+        InvalidateRect(GetDlgItem(p, PREF_ACTION_LIST), NULL, FALSE);
         for (int k = 0; k <= DETECT_ELEMENTS; k++)
             SendDlgItemMessageW(p, IDC_DETECT, CB_ADDSTRING, 0, (LPARAM)g_tr[S_C_DETECT_CONTROLS + k]);
         SendDlgItemMessageW(p, IDC_DETECT, CB_SETCURSEL, S.cfg.detect, 0);
@@ -2445,8 +2956,24 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             return TRUE;
         }
         break;
+    case WM_ENTERSIZEMOVE:
+        hide_tip();
+        return FALSE;
+    case WM_GETMINMAXINFO: {
+        MINMAXINFO *mm = (MINMAXINFO *)lp;
+        mm->ptMinTrackSize.x = dip(h, 520);
+        mm->ptMinTrackSize.y = dip(h, 380);
+        SetWindowLongPtrW(h, DWLP_MSGRESULT, 0);
+        return TRUE;
+    }
     case WM_SIZE:
-        layout_pages();
+        if (wp != SIZE_MINIMIZED) {
+            hide_tip();
+            layout_pages();
+            InvalidateRect(h, NULL, TRUE);
+            if (S.active_page >= 0 && S.page[S.active_page])
+                InvalidateRect(S.page[S.active_page], NULL, TRUE);
+        }
         return FALSE;
     case WM_SETTINGCHANGE:
     case WM_THEMECHANGED:
@@ -2587,6 +3114,9 @@ static void helper_init(HINSTANCE inst)
     wc.lpfnWndProc = viewport_proc;
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
     wc.lpszClassName = kViewport;
+    RegisterClassW(&wc);
+    wc.lpfnWndProc = toollist_proc;
+    wc.lpszClassName = L"sniplite.toollist";
     RegisterClassW(&wc);
     S.portable = !update_installed_copy();
     for (int id = 1; id < HK_COUNT; id++)

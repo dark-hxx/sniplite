@@ -50,3 +50,7 @@ void ov_radius_draw(const Surf *s);
 bool ov_radius_hit(POINT p);
 void ov_radius_drag(OvAnno *a, int dx);
 bool ov_style_hit(const OvAnno *a, POINT p, int margin);
+void ov_preview_hide(void);
+void ov_preview_track(POINT p);
+void ov_preview_bounds(RECT *out);
+void ov_preview_draw(const Surf *s);

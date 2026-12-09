@@ -84,26 +84,79 @@ extern const uint32_t *ui_pal;
  * under a pressed mouse or disable a tool halfway through drawing an annotation. */
 int tb_order[TB_ITEMS], tb_count;
 unsigned tb_enabled;
+int tb_more_tools[T_LAST], tb_more_tools_count;
+int tb_more_actions[8], tb_more_actions_count;
 extern uint32_t ovp_scale_key;
 
 void ov_toolbar_begin(void)
 {
-    static const int actions[] = {B_UNDO, B_REDO, -1, B_GIF, B_REC, B_LONG, B_OCR, B_OCRCOPY,
-                                  B_TRANSLATE, B_PIN, B_SAVE, B_CLOSE, B_OK};
-    _Static_assert(T_LAST + 1 + COUNTOF(actions) == TB_ITEMS, "toolbar capacity");
+    static const int kActionBtn[TB_ACT_COUNT] = {
+        [TB_ACT_PIN] = B_PIN,       [TB_ACT_SAVE] = B_SAVE,   [TB_ACT_TRANSLATE] = B_TRANSLATE,
+        [TB_ACT_OCR] = B_OCR,       [TB_ACT_OCRCOPY] = B_OCRCOPY, [TB_ACT_LONG] = B_LONG,
+        [TB_ACT_REC] = B_REC,       [TB_ACT_GIF] = B_GIF,
+    };
+    _Static_assert(T_LAST + 1 + 2 + 1 + TB_ACT_COUNT + 2 <= TB_ITEMS, "toolbar capacity");
     tb_count = 0;
+    tb_more_tools_count = 0;
+    tb_more_actions_count = 0;
     tb_enabled = D.cfg.toolbar.enabled;
-    for (int i = 0; i < COUNTOF(D.cfg.toolbar.order); i++) {
-        int tool = D.cfg.toolbar.order[i];
-        if (tb_enabled & (1u << tool))
-            tb_order[tb_count++] = tool;
-    }
-    if (tb_count)
+    if (D.cfg.toolbar.fold) {
+        for (int i = 0; i < COUNTOF(D.cfg.toolbar.order); i++) {
+            int tool = D.cfg.toolbar.order[i];
+            unsigned bit = 1u << tool;
+            if (!(tb_enabled & bit))
+                continue;
+            if (D.cfg.toolbar.folded & bit)
+                tb_more_tools[tb_more_tools_count++] = tool;
+            else
+                tb_order[tb_count++] = tool;
+        }
+        if (tb_count)
+            tb_order[tb_count++] = -1;
+        tb_order[tb_count++] = B_UNDO;
+        tb_order[tb_count++] = B_REDO;
         tb_order[tb_count++] = -1;
-    for (int i = 0; i < COUNTOF(actions); i++) {
-        int id = actions[i];
-        if (ocr_there || (id != B_OCR && id != B_OCRCOPY))
-            tb_order[tb_count++] = id;
+        int main_act[TB_ACT_COUNT], n_main_act = 0;
+        for (int i = 0; i < TB_ACT_COUNT; i++) {
+            int act = D.cfg.toolbar.action_order[i];
+            unsigned bit = 1u << act;
+            int id = kActionBtn[act];
+            if (!(D.cfg.toolbar.action_enabled & bit))
+                continue;
+            if (!ocr_there && (id == B_OCR || id == B_OCRCOPY))
+                continue;
+            if (D.cfg.toolbar.action_folded & bit)
+                tb_more_actions[tb_more_actions_count++] = id;
+            else
+                main_act[n_main_act++] = id;
+        }
+        if (tb_more_tools_count + tb_more_actions_count > 0)
+            tb_order[tb_count++] = B_MORE;
+        for (int i = 0; i < n_main_act; i++)
+            tb_order[tb_count++] = main_act[i];
+        tb_order[tb_count++] = B_CLOSE;
+        tb_order[tb_count++] = B_OK;
+    } else {
+        for (int i = 0; i < COUNTOF(D.cfg.toolbar.order); i++) {
+            int tool = D.cfg.toolbar.order[i];
+            if (tb_enabled & (1u << tool))
+                tb_order[tb_count++] = tool;
+        }
+        if (tb_count)
+            tb_order[tb_count++] = -1;
+        tb_order[tb_count++] = B_UNDO;
+        tb_order[tb_count++] = B_REDO;
+        tb_order[tb_count++] = -1;
+        for (int i = 0; i < TB_ACT_COUNT; i++) {
+            int act = D.cfg.toolbar.action_order[i];
+            int id = kActionBtn[act];
+            if (!(D.cfg.toolbar.action_enabled & (1u << act)))
+                continue;
+            if (ocr_there || (id != B_OCR && id != B_OCRCOPY))
+                tb_order[tb_count++] = id;
+        }
+        tb_order[tb_count++] = B_CLOSE;
+        tb_order[tb_count++] = B_OK;
     }
     ovp_scale_key = ~0u; /* toolbar width is cached with the DPI-scaled metrics */
 }
@@ -2335,6 +2388,12 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             reload();
         } else if (wp == SETTINGS_TOOLBAR) {
             if (!settings_read_toolbar(&D.cfg.toolbar, (uint64_t)lp))
+                return 0;
+        } else if (wp == SETTINGS_TOOLBAR_ACTIONS) {
+            if (!settings_read_toolbar_actions(&D.cfg.toolbar, (uint64_t)lp))
+                return 0;
+        } else if (wp == SETTINGS_TOOLBAR_MORE) {
+            if (!settings_read_toolbar_more(&D.cfg.toolbar, (uint64_t)lp))
                 return 0;
         } else if (wp != SETTINGS_QUERY_KEYS) {
             int id = (int)wp;

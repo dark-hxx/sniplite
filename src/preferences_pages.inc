@@ -2,7 +2,7 @@
  * headings on the canvas, and rounded cards whose rows hold a label on the left and
  * its control on the right, a hairline between rows. Children and their input state
  * survive navigation. Coordinates are 96-DPI units apart from measured text. */
-enum { ROW_TITLE, ROW_HEAD, ROW_TEXT, ROW_ACTION, ROW_CHECK, ROW_RADIO, ROW_EDIT, ROW_COMBO, ROW_KEY, ROW_PROGRESS };
+enum { ROW_TITLE, ROW_HEAD, ROW_TEXT, ROW_ACTION, ROW_CHECK, ROW_RADIO, ROW_EDIT, ROW_COMBO, ROW_KEY, ROW_PROGRESS, ROW_TOOL_LIST };
 _Static_assert(P_GLOBAL_LABEL + HK_COUNT < P_SAVE_LABEL, "global shortcut label IDs");
 static const int global_labels[HK_COUNT] = {
     [HK_CAPTURE] = S_H_CAPTURE, [HK_COPY] = S_H_COPY,    [HK_QUICK] = S_H_QUICK,   [HK_PIN] = S_H_PIN,
@@ -60,6 +60,10 @@ static HWND widget(Flow *f, int id, int kind, const WCHAR *text, int x, int y, i
             break;
         case ROW_PROGRESS:
             cls = PROGRESS_CLASSW;
+            break;
+        case ROW_TOOL_LIST:
+            cls = L"sniplite.toollist";
+            flags |= WS_TABSTOP;
             break;
         default:
             flags |= SS_NOPREFIX | (f->center ? SS_CENTER : 0);
@@ -300,6 +304,13 @@ static void line_progress(Flow *f, int id)
     widget(f, id, ROW_PROGRESS, NULL, f->x, y + (h - bar) / 2, f->w, bar);
     f->y += h;
 }
+static void line_tool_list(Flow *f, int id, int count)
+{
+    HWND p = f->page;
+    int y = row(f), h = count * dip(p, 40);
+    widget(f, id, ROW_TOOL_LIST, NULL, f->x, y, f->w, h);
+    f->y += h;
+}
 /* A quiet note under the card before it, on the canvas: status that comes and goes. */
 static void footnote(Flow *f, int id, int minimum)
 {
@@ -410,9 +421,12 @@ static int compose_page(int which, int width, bool create)
         card_close(f);
         head_help(f, T(P_TOOLBAR), S_P_TOOLBAR_HINT);
         card_open(f);
-        line_pair_text(f, P_TOOL_LABEL, T(P_TOOL_PICK), PREF_TOOL_PICK, ROW_COMBO);
-        line_switch(f, PREF_TOOL_ENABLED, T(P_TOOL_ENABLED), 0);
-        line_buttons(f, PREF_TOOL_UP, T(P_TOOL_UP), PREF_TOOL_DOWN, T(P_TOOL_DOWN));
+        line_switch(f, PREF_TOOL_FOLD, T(P_TOOL_FOLD), 0);
+        line_tool_list(f, PREF_TOOL_LIST, T_LAST);
+        card_close(f);
+        head(f, T(P_TOOLBAR_ACTIONS));
+        card_open(f);
+        line_tool_list(f, PREF_ACTION_LIST, TB_ACT_COUNT);
         card_close(f);
         break;
     case PG_PIN:

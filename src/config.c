@@ -106,7 +106,15 @@ void config_defaults(Config *c)
     for (int tool = T_RECT; tool <= T_LAST; tool++) {
         c->toolbar.order[tool - T_RECT] = (uint8_t)tool;
         c->toolbar.enabled |= 1u << tool;
+        if (tool >= T_MOSAIC)
+            c->toolbar.folded |= 1u << tool;
     }
+    for (int act = 0; act < TB_ACT_COUNT; act++) {
+        c->toolbar.action_order[act] = (uint8_t)act;
+        c->toolbar.action_enabled |= 1u << act;
+    }
+    c->toolbar.action_folded = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF);
+    c->toolbar.fold = true;
     c->tray = true;
     c->pin_top = true;
     c->pin_text = true;
@@ -340,6 +348,78 @@ static void load_toolbar(ToolbarLayout *layout, const WCHAR *path)
             layout->order[count++] = (uint8_t)tool;
 }
 
+static const WCHAR *const toolbar_action_names[TB_ACT_COUNT] = {
+    [TB_ACT_PIN] = L"pin",         [TB_ACT_SAVE] = L"save",       [TB_ACT_TRANSLATE] = L"translate",
+    [TB_ACT_OCR] = L"ocr",         [TB_ACT_OCRCOPY] = L"ocrcopy", [TB_ACT_LONG] = L"long",
+    [TB_ACT_REC] = L"rec",         [TB_ACT_GIF] = L"gif",
+};
+
+static void load_toolbar_actions(ToolbarLayout *layout, const WCHAR *path)
+{
+    WCHAR list[256];
+    DWORD n = GetPrivateProfileStringW(L"sniplite", L"toolbar_actions", L"", list, COUNTOF(list), path);
+    if (!n || n == COUNTOF(list) - 1)
+        return;
+    unsigned seen = 0;
+    int count = 0;
+    for (WCHAR *name = list, *next; name; name = next) {
+        next = wcschr(name, L',');
+        if (next)
+            *next++ = 0;
+        bool off = *name == L'-';
+        for (int act = 0; act < TB_ACT_COUNT; act++) {
+            unsigned bit = 1u << act;
+            if (!(seen & bit) && arg_eq(name + off, toolbar_action_names[act])) {
+                seen |= bit;
+                layout->action_order[count++] = (uint8_t)act;
+                if (off)
+                    layout->action_enabled &= ~bit;
+                break;
+            }
+        }
+    }
+    for (int act = 0; act < TB_ACT_COUNT; act++)
+        if (!(seen & (1u << act)))
+            layout->action_order[count++] = (uint8_t)act;
+}
+
+static void load_toolbar_more(unsigned *mask, const WCHAR *key, const WCHAR *const *names, int first, int last,
+                              const WCHAR *path)
+{
+    WCHAR list[256];
+    DWORD n = GetPrivateProfileStringW(L"sniplite", key, L"\x1F", list, COUNTOF(list), path);
+    if (list[0] == 0x1F || n == COUNTOF(list) - 1)
+        return;
+    *mask = 0;
+    for (WCHAR *name = list, *next; name; name = next) {
+        next = wcschr(name, L',');
+        if (next)
+            *next++ = 0;
+        for (int id = first; id <= last; id++) {
+            if (arg_eq(name, names[id])) {
+                *mask |= 1u << id;
+                break;
+            }
+        }
+    }
+}
+
+static void save_toolbar_more(Str *s, const WCHAR *prefix, const WCHAR *const *names, int first, int last,
+                              unsigned mask)
+{
+    str_add(s, prefix);
+    bool sep = false;
+    for (int id = first; id <= last; id++) {
+        if (!(mask & (1u << id)))
+            continue;
+        if (sep)
+            str_add(s, L",");
+        sep = true;
+        str_add(s, names[id]);
+    }
+    str_add(s, L"\r\n");
+}
+
 bool config_load(Config *c)
 {
     config_defaults(c);
@@ -359,6 +439,11 @@ bool config_load(Config *c)
     GetPrivateProfileStringW(L"sniplite", L"capture", L"dxgi", v, COUNTOF(v), path);
     c->gdi = arg_eq(v, L"gdi");
     load_toolbar(&c->toolbar, path);
+    load_toolbar_actions(&c->toolbar, path);
+    load_toolbar_more(&c->toolbar.folded, L"toolbar_tools_more", toolbar_names, T_RECT, T_LAST, path);
+    load_toolbar_more(&c->toolbar.action_folded, L"toolbar_actions_more", toolbar_action_names, 0, TB_ACT_COUNT - 1,
+                      path);
+    c->toolbar.fold = GetPrivateProfileIntW(L"sniplite", L"toolbar_fold", 1, path) != 0;
     c->privacy_whole_line = GetPrivateProfileIntW(L"sniplite", L"privacy_whole_line", 0, path) == 1;
     c->tray = GetPrivateProfileIntW(L"sniplite", L"tray", 1, path) != 0;
     c->pin_top = GetPrivateProfileIntW(L"sniplite", L"pin_top", 1, path) != 0;
@@ -425,6 +510,20 @@ bool config_save(const Config *c)
         str_add(&s, toolbar_names[tool]);
     }
     str_add(&s, L"\r\n");
+    str_add(&s, L"toolbar_actions=");
+    for (int i = 0; i < COUNTOF(c->toolbar.action_order); i++) {
+        int act = c->toolbar.action_order[i];
+        if (i)
+            str_add(&s, L",");
+        if (!(c->toolbar.action_enabled & (1u << act)))
+            str_add(&s, L"-");
+        str_add(&s, toolbar_action_names[act]);
+    }
+    str_add(&s, L"\r\n");
+    save_toolbar_more(&s, L"toolbar_tools_more=", toolbar_names, T_RECT, T_LAST, c->toolbar.folded);
+    save_toolbar_more(&s, L"toolbar_actions_more=", toolbar_action_names, 0, TB_ACT_COUNT - 1,
+                      c->toolbar.action_folded);
+    str_addf(&s, L"toolbar_fold=%d\r\n", c->toolbar.fold ? 1 : 0);
     WCHAR cross[16];
     wsprintfW(cross, L"%06X", (unsigned)c->cross_color);
     str_addf(&s,

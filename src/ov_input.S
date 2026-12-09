@@ -11,14 +11,17 @@
 #include "ov_layout.inc"
 
 /* ---- Windows values ---------------------------------------------------------------- */
+#define W_WM_KILLFOCUS 0x0008
 #define W_WM_PAINT 0x000F
 #define W_WM_CLOSE 0x0010
 #define W_WM_ERASEBKGND 0x0014
 #define W_WM_SETCURSOR 0x0020
 #define W_WM_DISPLAYCHANGE 0x007E
 #define W_WM_KEYDOWN 0x0100
+#define W_WM_KEYUP 0x0101
 #define W_WM_CHAR 0x0102
 #define W_WM_SYSKEYDOWN 0x0104
+#define W_WM_SYSKEYUP 0x0105
 #define W_WM_TIMER 0x0113
 #define W_WM_MOUSEMOVE 0x0200
 #define W_WM_LBUTTONDOWN 0x0201
@@ -93,6 +96,10 @@
         .endif
 
 /* ---- constants ------------------------------------------------------------------------ */
+        .section .bss$ov_input,"bw"
+        .globl ov_esc_down
+ov_esc_down: .byte 0
+
         .section .rdata$ov_input,"dr"
         .balign 4
 .Lf_3:          .long 0x40400000                /* 3.0f */
@@ -283,6 +290,8 @@ HFUNC on_mouse_move, 32
 
 .Lmm_hover:                             /* no drag: the button under the cursor, its tooltip timer */
         mov rcx, rbx
+        call ov_preview_track
+        mov rcx, rbx
         call tb_hit
         xor ecx, ecx
         test eax, eax
@@ -460,6 +469,7 @@ FUNC on_lbutton_down
         ENDPROLOG
         mov rbx, rcx
         mov qword ptr [rip + O + OV_CUR], rcx
+        mov byte ptr [rip + ov_esc_down], 0
         mov rcx, qword ptr [rip + O + OV_HWND]
         API SetCapture
         cmp byte ptr [rip + O + OV_STYLE_PICK], 0
@@ -538,6 +548,7 @@ FUNC on_lbutton_down
         test eax, eax
         jz .Lld_canvas
         jns .Lld_button
+        call ov_more_hide
         mov ecx, 1                      /* the bar's background (a button decides on release) */
         call text_end
         jmp .Lld_refresh
@@ -545,8 +556,13 @@ FUNC on_lbutton_down
         mov dword ptr [rip + O + OV_DRAG], DR_BUTTON
         mov dword ptr [rip + O + OV_BTN_DOWN], eax
         mov dword ptr [rip + O + OV_HOVER], eax
+        cmp eax, B_MORE
+        je .Lld_refresh
+        call ov_more_hide
         jmp .Lld_refresh
 .Lld_canvas:
+        call ov_more_hide
+        call ov_preview_hide
         mov dword ptr [rip + O + OV_TIP], 0
         cmp byte ptr [rip + O + OV_TE_ON], 0
         je .Lld_grab
@@ -1002,6 +1018,7 @@ FUNC on_rbutton_up
         add rsp, 40
         jmp ov_cancel
 .Lru_edit:
+        call ov_preview_hide
         mov eax, dword ptr [rip + O + OV_DRAG]
         cmp eax, DR_DRAW
         je .Lru_drag
@@ -1011,7 +1028,12 @@ FUNC on_rbutton_up
         je .Lru_drag
         cmp byte ptr [rip + O + OV_EXPANDING], 0
         jne .Lru_expand
-        add rsp, 40
+        call ov_more_visible
+        test al, al
+        jz 1f
+        call ov_more_hide
+        jmp .Lru_refresh
+1:      add rsp, 40
         jmp back_to_select
 .Lru_expand:                            /* cancel the auto-expand drag, restoring the previous selection */
         mov byte ptr [rip + O + OV_EXPANDING], 0
@@ -1250,7 +1272,10 @@ FUNC on_key
         ENDPROLOG
         mov ebx, ecx
         mov rsi, rdx
-        mov ecx, W_VK_CONTROL
+        cmp ebx, W_VK_ESCAPE
+        je 0f
+        mov byte ptr [rip + ov_esc_down], 0
+0:      mov ecx, W_VK_CONTROL
         API GetKeyState
         xor edi, edi
         test ax, ax
@@ -1293,8 +1318,15 @@ FUNC on_key
         jmp .Lky_refresh
 .Lky_keys:
         cmp ebx, W_VK_ESCAPE
-        je .Lky_cancel
-        cmp ebx, W_VK_RETURN
+        jne 3f
+        cmp dword ptr [rip + O + OV_PHASE], PH_EDIT
+        jne .Lky_cancel
+        call ov_more_visible
+        test al, al
+        jz .Lky_cancel
+        call ov_more_hide
+        jmp .Lky_refresh
+3:      cmp ebx, W_VK_RETURN
         je .Lky_copy
         cmp ebx, W_VK_DELETE
         je .Lky_delete
@@ -1386,13 +1418,12 @@ FUNC on_key
         pop rsi
         pop rbx
         jmp copy_color
-.Lky_cancel:                            /* Esc: the user leaves, which may ask first (main.c) */
-        add rsp, 56
-        pop r12
-        pop rdi
-        pop rsi
-        pop rbx
-        jmp ov_leave
+.Lky_cancel:                            /* Esc: arm key-up exit so WM_KEYUP cannot leak below */
+        bt rsi, 30
+        jc .Lky_ret
+        mov byte ptr [rip + ov_esc_down], 1
+        call ov_preview_hide
+        jmp .Lky_ret
 .Lky_save:
         mov ecx, ACT_SAVE
         jmp .Lky_finish
@@ -1438,6 +1469,7 @@ FUNC on_key
         pop rbx
         jmp arrow_key
 .Lky_delete:
+        call ov_preview_hide
         cmp dword ptr [rip + O + OV_PICK], 0
         jl .Lky_ret
         cmp dword ptr [rip + O + OV_DRAG], DR_NONE
@@ -1556,11 +1588,13 @@ FUNC on_key
         mov dword ptr [rip + O + OV_RULER_BY], ecx
         jmp .Lky_refresh
 .Lky_undo:
+        call ov_preview_hide
         test r12d, r12d                 /* Ctrl+Shift+Z redoes */
         jnz .Lky_redo
         call undo
         jmp .Lky_refresh
 .Lky_redo:
+        call ov_preview_hide
         call redo
         jmp .Lky_refresh
 .Lky_size:                              /* Ctrl+R: the selection's position and size typed in */
@@ -1695,6 +1729,8 @@ ENDF
 #define C_CAPTURE 13
 #define C_CANCEL 14
 #define C_MUP 15
+#define C_KEYUP 16
+#define C_KILLFOCUS 17
 #define MSG_LIMIT 0x0216                /* the map's size: up to WM_CAPTURECHANGED; WM_DPICHANGED is above */
         .if MSG_LIMIT != W_WM_CAPTURECHANGED + 1
         .error "message map size"
@@ -1702,6 +1738,8 @@ ENDF
 
         .section .rdata$ov_proc,"dr"
 .Lp_map:
+        .org .Lp_map + W_WM_KILLFOCUS
+        .byte C_KILLFOCUS
         .org .Lp_map + W_WM_PAINT
         .byte C_PAINT
         .org .Lp_map + W_WM_CLOSE
@@ -1714,10 +1752,14 @@ ENDF
         .byte C_CANCEL
         .org .Lp_map + W_WM_KEYDOWN
         .byte C_KEY
+        .org .Lp_map + W_WM_KEYUP
+        .byte C_KEYUP
         .org .Lp_map + W_WM_CHAR
         .byte C_CHAR
         .org .Lp_map + W_WM_SYSKEYDOWN
         .byte C_KEY
+        .org .Lp_map + W_WM_SYSKEYUP
+        .byte C_KEYUP
         .org .Lp_map + W_WM_TIMER
         .byte C_TIMER
         .org .Lp_map + W_WM_MOUSEMOVE
@@ -1886,7 +1928,15 @@ HFUNC ov_proc, 16
         cmp r8, TIMER_CARET
         je .Lp_caret
         cmp r8, TIMER_TIP
+        je .Lp_tip
+        cmp r8, TIMER_PREVIEW
         jne .Lp_zero
+        mov edx, TIMER_PREVIEW
+        API KillTimer
+        call ov_preview_hide
+        call refresh
+        jmp .Lp_zero
+.Lp_tip:
         mov edx, TIMER_TIP              /* the tooltip of the button under the cursor */
         API KillTimer
         mov eax, dword ptr [rip + O + OV_HOVER]
@@ -1923,6 +1973,17 @@ HFUNC ov_proc, 16
 .Lp_cancel:                             /* WM_CLOSE, WM_DISPLAYCHANGE */
         call ov_cancel
         jmp .Lp_zero
+.Lp_keyup:
+        cmp r8d, W_VK_ESCAPE
+        jne .Lp_zero
+        cmp byte ptr [rip + ov_esc_down], 0
+        je .Lp_zero
+        mov byte ptr [rip + ov_esc_down], 0
+        call ov_leave
+        jmp .Lp_zero
+.Lp_killfocus:
+        mov byte ptr [rip + ov_esc_down], 0
+        jmp .Lp_def
 ENDF
         .balign 4
 .Lp_jt:                                 /* by C_* */
@@ -1942,6 +2003,8 @@ ENDF
         .long .Lp_capture - .Lp_jt
         .long .Lp_cancel - .Lp_jt
         .long .Lp_mup - .Lp_jt
+        .long .Lp_keyup - .Lp_jt
+        .long .Lp_killfocus - .Lp_jt
 
 /* ---- start-up ---------------------------------------------------------------------------- */
 

@@ -12,9 +12,26 @@ enum { REC_AUD_OFF = 0, REC_AUD_SYS = 1, REC_AUD_MIC = 2, REC_AUD_BOTH = 3 };
  * longest, the program's name and its "_" included, with its 0 */
 enum { NAME_COUNT = 7, APP_CAP = 40, NAME_CAP = APP_CAP + 1 + 32 };
 
+enum {
+    TB_ACT_PIN,
+    TB_ACT_SAVE,
+    TB_ACT_TRANSLATE,
+    TB_ACT_OCR,
+    TB_ACT_OCRCOPY,
+    TB_ACT_LONG,
+    TB_ACT_REC,
+    TB_ACT_GIF,
+    TB_ACT_COUNT
+};
+
 typedef struct {
     uint8_t order[T_LAST];            /* includes disabled tools, so enabling restores their position */
     unsigned enabled;                 /* bit 1 << tool ID */
+    unsigned folded;                  /* bit 1 << tool ID: shown in More menu when fold is on */
+    uint8_t action_order[TB_ACT_COUNT];
+    unsigned action_enabled;          /* bit 1 << TB_ACT_* */
+    unsigned action_folded;           /* bit 1 << TB_ACT_*: shown in More menu when fold is on */
+    bool fold;                        /* fold overflow tools and secondary actions into the more menu */
 } ToolbarLayout;
 
 typedef struct {
