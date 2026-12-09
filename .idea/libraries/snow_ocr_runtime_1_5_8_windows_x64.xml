@@ -1,0 +1,9 @@
+<component name="libraryTable">
+  <library name="snow-ocr-runtime-1.5.8-windows-x64">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/build/line2para-study/snow-ocr-runtime-1.5.8-windows-x64.zip!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>
