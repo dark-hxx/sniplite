@@ -111,7 +111,7 @@ static void check_toolbar(void)
     unsigned def_tools_more = 0;
     for (int t = T_MOSAIC; t <= T_LAST; t++)
         def_tools_more |= 1u << t;
-    unsigned def_act_more = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF);
+    unsigned def_act_more = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF) | (1u << TB_ACT_PRIVACY);
     check(disk.toolbar.folded == def_tools_more && disk.toolbar.action_folded == def_act_more &&
           !(disk.toolbar.action_folded & ((1u << TB_ACT_PIN) | (1u << TB_ACT_SAVE) |
                                           (1u << TB_ACT_OCR) | (1u << TB_ACT_LONG) | (1u << TB_ACT_REC))),
@@ -187,7 +187,7 @@ static void check_toolbar(void)
     for (int i = 0; i < TB_ACT_COUNT; i++)
         tool_key(act_list, VK_DOWN, false);
     tool_key(act_list, VK_DOWN, true);
-    check(S.cfg.toolbar.action_order[TB_ACT_COUNT - 1] == TB_ACT_GIF, "Last action can move past the list");
+    check(S.cfg.toolbar.action_order[TB_ACT_COUNT - 1] == TB_ACT_PRIVACY, "Last action can move past the list");
 
     for (int i = 1; i < TB_ACT_COUNT; i++)
         tool_row_toggle(act_list, i);
@@ -244,7 +244,7 @@ static void check_toolbar(void)
           disk.toolbar.enabled == (all & ~(1u << T_PEN)) &&
           disk.toolbar.folded == (1u << T_RECT) &&
           disk.toolbar.action_order[0] == TB_ACT_SAVE && disk.toolbar.action_order[1] == TB_ACT_OCR &&
-          disk.toolbar.action_order[2] == TB_ACT_PIN && disk.toolbar.action_order[TB_ACT_COUNT - 1] == TB_ACT_GIF &&
+          disk.toolbar.action_order[2] == TB_ACT_PIN && disk.toolbar.action_order[TB_ACT_COUNT - 1] == TB_ACT_PRIVACY &&
           disk.toolbar.action_enabled == (all_act & ~(1u << TB_ACT_SAVE)) &&
           disk.toolbar.action_folded == (1u << TB_ACT_REC) && !disk.toolbar.fold,
           "Partial or repeated toolbar/action entries corrupted the order or fold setting");
@@ -254,7 +254,7 @@ static void check_toolbar(void)
 /* Hold the receiver outside its message loop until the actual switch has returned.
  * The timeout lets a regressed synchronous call finish and report the failure. */
 static HANDLE daemon_ready, allow_reload;
-static bool daemon_open_capture, daemon_exit_ask_off;
+static bool daemon_open_capture, daemon_exit_ask_off, daemon_debug_log;
 static ToolbarLayout daemon_toolbar;
 static LRESULT CALLBACK test_daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -268,6 +268,11 @@ static LRESULT CALLBACK test_daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         Config cfg;
         daemon_open_capture = lp && config_load(&cfg) && cfg.open_capture;
         return 1; /* first key registered */
+    }
+    if (m == WM_APP_PREFERENCES && wp == IDC_DEBUG_LOG) {
+        Config cfg;
+        daemon_debug_log = lp && config_load(&cfg) && cfg.debug_log;
+        return 1;
     }
     if (m == WM_APP_PREFERENCES && wp == IDC_EXIT_ASK) {
         Config cfg;
@@ -307,6 +312,7 @@ static void check_switch_latency(void)
         double start = now_ms();
         click(PG_GENERAL, IDC_OPEN_CAPTURE);
         double elapsed = now_ms() - start;
+        click(PG_GENERAL, IDC_DEBUG_LOG);
         click(PG_CAPTURE, IDC_EXIT_ASK);
         select_page(PG_CAPTURE);
         HWND list = GetDlgItem(S.page[PG_CAPTURE], PREF_TOOL_LIST);
@@ -353,8 +359,10 @@ static void check_switch_latency(void)
           (daemon_toolbar.action_folded & (1u << TB_ACT_REC)) && !daemon_toolbar.fold,
           "Daemon missed the saved toolbar or action edits");
     check(daemon_open_capture, "Daemon did not read the saved switch");
+    check(daemon_debug_log, "Daemon did not receive debug_log switch on");
     check(daemon_exit_ask_off, "Daemon did not receive exit_ask switch off");
     test_daemon = NULL;
+    click(PG_GENERAL, IDC_DEBUG_LOG); /* restore debug_log default */
     click(PG_CAPTURE, IDC_EXIT_ASK); /* restore exit_ask default */
     select_page(PG_CAPTURE);
     HWND list = GetDlgItem(S.page[PG_CAPTURE], PREF_TOOL_LIST);

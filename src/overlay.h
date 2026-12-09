@@ -50,6 +50,11 @@ bool capture_saved(const WCHAR *path, const uint32_t *px, int stride, int w, int
 void long_begin(void);
 void long_cancel(void);
 
+/* scroll_edit.c: scrollable annotation window for a finished long screenshot. */
+bool scroll_edit_open(uint32_t *canvas, int w, int h, POINT center, HWND daemon);
+bool scroll_edit_active(void);
+void scroll_edit_close(void);
+
 #ifdef SNIPLITE_DEMO
 /* README image generator only (tools/mkdemo.c). Tool ids follow the toolbar:
  * 1 rect, 2 ellipse, 3 line, 4 arrow, 5 pen, 6 marker, 7 mosaic, 8 text, 9 number. */

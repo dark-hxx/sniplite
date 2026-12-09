@@ -21,6 +21,7 @@ enum {
     TB_ACT_LONG,
     TB_ACT_REC,
     TB_ACT_GIF,
+    TB_ACT_PRIVACY,
     TB_ACT_COUNT
 };
 
@@ -54,6 +55,7 @@ typedef struct {
     bool app_name;                    /* the program whose window was captured goes in front of the file's name */
     int app_title;                    /* and by what: 0 the program's name, 1 the window's title */
     bool open_capture;                /* sniplite opened by hand starts a capture, and quits when it is done */
+    bool debug_log;                   /* write diagnostic log to sniplite.log next to the INI file */
     WCHAR save_dir[MAX_PATH];         /* default save location; empty: config_default_dir */
     WCHAR rec_dir[MAX_PATH];          /* where recordings go; empty: save_dir, then config_default_dir */
     int rec_format;                   /* REC_FMT_MP4, REC_FMT_GIF */
@@ -75,6 +77,7 @@ void config_set_last_dir(const WCHAR *dir);  /* and the save dialog's folder, af
 void config_set_color_hex(bool on);          /* and the picker's HEX / RGB, from the picker */
 void config_set_rec(int format, int fps, int countdown, bool cursor, bool click_fx, int audio);
 void config_path(WCHAR *out, int cap);
+void config_log_path(WCHAR *out, int cap);
 /* Where captures (record: recordings) go when the settings name no folder: Downloads\sniplite\Screenshots or
  * \Recordings, made when make is set. dir: MAX_PATH characters; false (and empty) when Downloads is not known. */
 bool config_default_dir(bool record, bool make, WCHAR *dir);

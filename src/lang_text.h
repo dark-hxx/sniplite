@@ -630,6 +630,21 @@ X(G_OPEN_DIR,
   "打开所在文件夹", "開啟資料夾", "Open folder", "フォルダーを開く", "폴더 열기", "Ouvrir le dossier",
   "Ordner öffnen", "Abrir carpeta")
 X(G_OPEN_INI, "打开", "開啟", "Open", "開く", "열기", "Ouvrir", "Öffnen", "Abrir")
+X(G_DEBUG_LOG,
+  "记录调试日志", "記錄除錯日誌", "Write debug log", "デバッグログを記録", "디버그 로그 기록",
+  "Enregistrer le journal de débogage", "Debug-Protokoll schreiben", "Guardar registro de depuración")
+X(G_DEBUG_LOG_NOTE,
+  "将截屏、长截图、快捷键等关键事件与异常写入配置目录的 sniplite.log，方便排查问题。",
+  "將截圖、長截圖、快捷鍵等關鍵事件與異常寫入設定檔目錄的 sniplite.log，方便排查問題。",
+  "Writes key capture, scrolling screenshot, hotkey, and error events to sniplite.log next to the settings file.",
+  "キャプチャ・スクロール・ショートカット・エラーの記録を設定フォルダーの sniplite.log に保存します。",
+  "캡처, 스크롤 캡처, 단축키, 오류 기록을 설정 폴더의 sniplite.log에 저장합니다.",
+  "Enregistre les événements de capture, capture défilante, raccourcis et erreurs dans sniplite.log.",
+  "Schreibt Aufnahme-, Scroll-, Tastenkürzel- und Fehlerereignisse in sniplite.log im Einstellungsordner.",
+  "Guarda eventos de captura, captura larga, atajos y errores en sniplite.log junto al archivo de ajustes.")
+X(G_OPEN_LOG,
+  "打开日志文件", "開啟日誌檔", "Open log file", "ログファイルを開く", "로그 파일 열기",
+  "Ouvrir le fichier journal", "Protokolldatei öffnen", "Abrir archivo de registro")
 X(DEFAULTS, "恢复默认", "還原預設值", "Reset", "既定に戻す", "기본값 복원", "Réinitialiser", "Zurücksetzen",
   "Restablecer")
 X(C_MODE, "截屏方式:", "截圖方式:", "Mode:", "方式:", "방식:", "Mode :", "Modus:", "Modo:")
@@ -1011,6 +1026,9 @@ X(TIP_GIF, "录 GIF  Ctrl+Shift+G", "錄製 GIF  Ctrl+Shift+G", "Record GIF  Ctr
   "Enregistrer en GIF  Ctrl+Shift+G", "GIF aufnehmen  Ctrl+Shift+G", "Grabar GIF  Ctrl+Shift+G")
 X(TIP_TRANSLATE, "翻译当前选区", "翻譯目前選取範圍", "Translate selection", "選択範囲を翻訳", "선택 영역 번역",
   "Traduire la sélection", "Auswahl übersetzen", "Traducir selección")
+X(TIP_PRIVACY, "隐私截图  Ctrl+Shift+O", "隱私截圖  Ctrl+Shift+O", "Privacy screenshot  Ctrl+Shift+O",
+  "プライバシー保護  Ctrl+Shift+O", "개인정보 가림  Ctrl+Shift+O", "Capture privée  Ctrl+Shift+O",
+  "Datenschutzaufnahme  Ctrl+Shift+O", "Captura privada  Ctrl+Shift+O")
 X(TIP_MORE, "更多", "更多", "More", "その他", "더보기", "Plus", "Mehr", "Más")
 /* size controls: -, indicator, + */
 X(TIP_SIZE0, "减小粗细  (滚轮)", "減小粗細  (滾輪)", "Decrease size  (wheel)", "細くする  (ホイール)",
@@ -1161,6 +1179,18 @@ X(LONG_LOST, "滚得太快了，往回滚一点", "捲得太快了，往回捲�
   "Demasiado rápido: vuelve un poco atrás")
 X(LONG_FULL, "已经到最大长度", "已達最大長度", "As long as it can get", "これ以上は長くできません", "최대 길이에 도달했습니다",
   "Longueur maximale atteinte", "Maximale Länge erreicht", "Longitud máxima alcanzada")
+X(LONG_EDIT_TITLE,
+  "长图标注", "長圖標註", "Annotate long screenshot", "長いスクショを編集", "긴 스크린샷 편집",
+  "Annoter la capture longue", "Scroll-Screenshot bearbeiten", "Anotar captura larga")
+X(LONG_EDIT_HINT,
+  "滚轮滚动 · Ctrl+滚轮缩放 · Ctrl+Z 撤销 · Enter 复制",
+  "滾輪捲動 · Ctrl+滾輪縮放 · Ctrl+Z 復原 · Enter 複製",
+  "Wheel scroll · Ctrl+Wheel zoom · Ctrl+Z undo · Enter copy",
+  "ホイールでスクロール · Ctrl+ホイールで拡大縮小 · Ctrl+Z 元に戻す · Enter コピー",
+  "휠 스크롤 · Ctrl+휠 확대/축소 · Ctrl+Z 실행 취소 · Enter 복사",
+  "Molette défiler · Ctrl+Molette zoomer · Ctrl+Z annuler · Entrée copier",
+  "Mausrad scrollen · Strg+Rad zoomen · Strg+Z rückgängig · Enter kopieren",
+  "Rueda desplazar · Ctrl+Rueda zoom · Ctrl+Z deshacer · Enter copiar")
 
 /* ---- preferences: the text recognition page (settings.c, ocr_get.c) ---- */
 X(O_STATE_NONE, "文字识别模块：未安装", "文字辨識模組：未安裝", "Text recognition module: not installed", "文字認識モジュール: 未インストール",

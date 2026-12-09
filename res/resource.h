@@ -115,6 +115,8 @@
 #define IDC_HK_LABEL7 252
 #define IDC_HK_LABEL8 253
 #define IDC_LICENSE 254
+#define IDC_DEBUG_LOG 255
+#define IDC_OPEN_LOG 256
 #define IDC_REC_DIR_LABEL 172 /* where recordings go */
 #define IDC_REC_DIR 173
 #define IDC_REC_PICK 174

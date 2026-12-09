@@ -54,8 +54,8 @@ typedef struct {
     int32_t row[3];
 } Slot;
 
-enum { BT_OCR, BT_OCRCOPY, BT_PIN, BT_SAVE, BT_CLOSE, BT_OK, BT_COUNT }; /* the bar's buttons, left to right */
-static const int kIcon[BT_COUNT] = {IC_OCR, IC_OCRCOPY, IC_PIN, IC_SAVE, IC_CLOSE, IC_OK};
+enum { BT_OCR, BT_OCRCOPY, BT_EDIT, BT_PIN, BT_SAVE, BT_CLOSE, BT_OK, BT_COUNT }; /* the bar's buttons, left to right */
+static const int kIcon[BT_COUNT] = {IC_OCR, IC_OCRCOPY, IC_PEN, IC_PIN, IC_SAVE, IC_CLOSE, IC_OK};
 
 extern uint8_t O[]; /* the capture's state (ov_layout.inc) */
 extern const uint32_t *ui_pal; /* the bars' colors, by P_* (ov_base.S, main.c) */
@@ -260,7 +260,7 @@ static void bar_text(WCHAR *t, int cap, uint32_t *color)
 }
 
 /* the first button the bar has: without the module, not the two for text */
-static int bar_first(void) { return ocr_there ? 0 : BT_PIN; }
+static int bar_first(void) { return ocr_there ? 0 : BT_EDIT; }
 
 static RECT bar_button(int i)
 {
@@ -449,8 +449,11 @@ static void sample_frame(void)
             SetTimer(L.bar, TIMER_GRAB, TICK_QUIET_MS, NULL);
         return;
     }
-    if (L.quiet >= 12 || was_first)
+    if (L.quiet >= 12 || was_first) {
+        if (was_first)
+            LOGF("scroll", "first_frame rows=%d lost=%d", L.rows, L.lost);
         SetTimer(L.bar, TIMER_GRAB, TICK_MS, NULL);
+    }
     L.quiet = 0;
     thumb_update();
     if (L.view && (rows != L.rows || pos != L.pos || was_lost != L.lost))
@@ -462,6 +465,7 @@ static void sample_frame(void)
 static void tick(void)
 {
     if (ov_active()) { /* a capture began: this one is over */
+        LOGF("scroll", "tick abort: ov_active=1");
         long_end();
         return;
     }
@@ -508,7 +512,10 @@ static LRESULT CALLBACK long_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     switch (m) {
     case WM_PAINT: bar_paint(h); return 0;
     case WM_TIMER: tick(); return 0;
-    case WM_HOTKEY: long_done(wp == HK_DONE ? BT_OK : BT_CLOSE); return 0;
+    case WM_HOTKEY:
+        LOGF("scroll", "WM_HOTKEY wp=%d", (int)wp);
+        long_done(wp == HK_DONE ? BT_OK : BT_CLOSE);
+        return 0;
     case WM_MOUSEMOVE: {
         int at = bar_hit(lp);
         if (at != L.hover) {
@@ -539,12 +546,13 @@ static LRESULT CALLBACK long_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     return DefWindowProcW(h, m, wp, lp);
 }
 
-static HWND make(DWORD ex, int x, int y, int w, int h)
+static HWND make(DWORD ex, int x, int y, int w, int h, bool exclude)
 {
     HWND wnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | ex, LONG_CLASS, L"sniplite", WS_POPUP, x, y, w, h, NULL,
                                NULL, GetModuleHandleW(NULL), NULL);
     if (wnd) {
-        SetWindowDisplayAffinity(wnd, 0x11); /* WDA_EXCLUDEFROMCAPTURE: never part of what is read from the screen */
+        if (exclude)
+            SetWindowDisplayAffinity(wnd, 0x11); /* WDA_EXCLUDEFROMCAPTURE: when overlapping rc */
         if (ex & WS_EX_LAYERED)
             SetLayeredWindowAttributes(wnd, 0, 255, LWA_ALPHA);
     }
@@ -569,18 +577,20 @@ static void show_windows(bool show)
 static void hotkeys(bool on)
 {
     if (on) {
-        RegisterHotKey(L.bar, HK_CANCEL, 0, VK_ESCAPE);
-        RegisterHotKey(L.bar, HK_DONE, 0, VK_RETURN);
+        BOOL ok1 = RegisterHotKey(L.bar, HK_CANCEL, 0, VK_ESCAPE);
+        BOOL ok2 = RegisterHotKey(L.bar, HK_DONE, 0, VK_RETURN);
+        LOGF("scroll", "hotkeys on esc=%d enter=%d", ok1 != 0, ok2 != 0);
     } else {
         UnregisterHotKey(L.bar, HK_CANCEL);
         UnregisterHotKey(L.bar, HK_DONE);
     }
 }
 
-static void long_end(void)
+static void long_end_ex(bool notify)
 {
     if (!L.on)
         return;
+    LOGF("scroll", "long_end rows=%d", L.rows);
     L.on = false;
     if (L.bar) {
         KillTimer(L.bar, TIMER_GRAB);
@@ -596,8 +606,11 @@ static void long_end(void)
     img_destroy(&L.barimg);
     mem_free(L.thumb);
     memset(&L, 0, sizeof L);
-    capture_note(END_LONG_DONE, NULL, true);
+    if (notify)
+        capture_note(END_LONG_DONE, NULL, true);
 }
+
+static void long_end(void) { long_end_ex(true); }
 
 /* The text of the long picture as it is now. In the panel (it stands beside the region
  * and the strip, and the picture stops growing while it shows), or to the clipboard,
@@ -636,14 +649,17 @@ void long_cancel(void) { long_end(); }
 /* a button of the bar, Enter (like its check mark) or Esc (like its cross) */
 static void long_done(int button)
 {
+    LOGF("scroll", "long_done btn=%d first=%d rows=%d", button, L.first, L.rows);
     if (button == BT_CLOSE && !L.first && L.rows) { /* a picture would be lost: the user may be asked first */
         bool keys = !L.reading;
         if (keys)
             hotkeys(false); /* Esc and Enter are the question's while it shows */
+        KillTimer(L.bar, TIMER_GRAB);
         bool go = leave_ok(L.bar);
         if (!L.on)
             return; /* ended meanwhile: a capture began */
         if (!go) {
+            SetTimer(L.bar, TIMER_GRAB, L.reading ? 300 : TICK_MS, NULL);
             if (keys && !L.reading)
                 hotkeys(true);
             return;
@@ -668,6 +684,23 @@ static void long_done(int button)
     int rows = L.rows;
     stitch_finish();
     HWND daemon = *(HWND *)(O + OV_DAEMON);
+    if (button == BT_EDIT) {
+        uint32_t *canvas = L.canvas;
+        int w = L.w, h = L.rows;
+        POINT mid = {(L.rc.left + L.rc.right) / 2, (L.rc.top + L.rc.bottom) / 2};
+        L.canvas = NULL;
+        if (scroll_edit_open(canvas, w, h, mid, daemon)) {
+            long_end_ex(false);
+            return;
+        }
+        L.canvas = canvas;
+        L.rows = rows;
+        L.trows = MINI(L.trows, rows * L.tw / L.w);
+        MessageBeep(MB_ICONWARNING);
+        L.quiet = 0;
+        SetTimer(L.bar, TIMER_GRAB, TICK_MS, NULL);
+        return;
+    }
     bool done; /* false: the dialog was cancelled, or the pin or the copy failed */
     if (button == BT_SAVE) {
         WCHAR path[MAX_PATH * 2];
@@ -737,13 +770,21 @@ void long_begin(void)
     const RECT *sel = (const RECT *)(O + OV_SEL);
     RECT rc = {sh->vx + sel->left, sh->vy + sel->top, sh->vx + sel->right, sh->vy + sel->bottom};
     int w = rc.right - rc.left, h = rc.bottom - rc.top;
-    if (w < 32 || h < 32)
+    LOGF("scroll", "long_begin sh=(%d,%d,%d,%d) sel=(%d,%d,%d,%d) rc=(%d,%d,%d,%d) w=%d h=%d ocr=%d",
+         sh->vx, sh->vy, sh->vw, sh->vh, sel->left, sel->top, sel->right, sel->bottom,
+         rc.left, rc.top, rc.right, rc.bottom, w, h, ocr_there);
+    if (w < 32 || h < 32) {
+        LOGF("scroll", "long_begin abort: too small w=%d h=%d", w, h);
         return;
+    }
     POINT mid = {(rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2};
     L.rc = rc, L.s = dpi_scale_at(mid);
     L.hover = L.down = -1;
     L.on = true;
     if (!stitch_start(w, h)) {
+        LOGF("scroll", "long_begin abort: stitch_start failed canvas=%d chash=%d fhash=%d phash=%d table=%d vote=%d shot=%d",
+             L.canvas != NULL, L.chash != NULL, L.fhash != NULL, L.phash != NULL,
+             L.table != NULL, L.vote != NULL, L.shot.px != NULL);
         long_end();
         return;
     }
@@ -769,15 +810,24 @@ void long_begin(void)
         L.tw = tw;
         L.tcap = (int)((int64_t)L.max_rows * tw / w) + 1;
         L.thumb = mem_alloc((size_t)L.tcap * tw * 4);
-        L.view = L.thumb ? make(WS_EX_LAYERED | WS_EX_TRANSPARENT, vx, rc.top, tw, h) : NULL;
+        L.view = L.thumb ? make(WS_EX_LAYERED | WS_EX_TRANSPARENT, vx, rc.top, tw, h, false) : NULL;
         if (!L.view)
             L.tw = 0;
     }
     /* the bar: below the region, else above it, else inside its bottom edge */
     int bw = px(240) + (BT_COUNT - bar_first()) * px(30) + px(8), bh = px(34);
     POINT bar = bar_position(rc, mi.rcWork, bw, bh, gap);
-    L.bar = make(0, bar.x, bar.y, bw, bh);
-    if (!L.bar || !img_create(&L.barimg, bw, bh)) {
+    RECT bar_rc = {bar.x, bar.y, bar.x + bw, bar.y + bh}, tmp;
+    bool bar_overlaps = IntersectRect(&tmp, &bar_rc, &rc) != 0;
+    SetLastError(0);
+    L.bar = make(0, bar.x, bar.y, bw, bh, bar_overlaps);
+    DWORD bar_err = GetLastError();
+    bool bar_img_ok = L.bar && img_create(&L.barimg, bw, bh);
+    LOGF("scroll", "long_begin wins frame=%d view=%d bar=%d bar=(%d,%d,%d,%d) overlap=%d err=%lu",
+         L.frame != NULL, L.view != NULL, L.bar != NULL, bar.x, bar.y, bw, bh, bar_overlaps, (unsigned long)bar_err);
+    if (!bar_img_ok) {
+        LOGF("scroll", "long_begin abort: bar=%d barimg=%d err=%lu", L.bar != NULL, L.barimg.px != NULL,
+             (unsigned long)bar_err);
         long_end();
         return;
     }
@@ -785,6 +835,9 @@ void long_begin(void)
     DwmSetWindowAttribute(L.bar, 33, &round, sizeof round);
     hotkeys(true);
     show_windows(true);
+    LOGF("scroll", "long_begin shown frame_vis=%d view_vis=%d bar_vis=%d",
+         L.frame ? IsWindowVisible(L.frame) : -1, L.view ? IsWindowVisible(L.view) : -1,
+         L.bar ? IsWindowVisible(L.bar) : -1);
     SetTimer(L.bar, TIMER_GRAB, 150, NULL); /* the first frame: once the capture window is off the screen */
     capture_note(END_LONG, NULL, true);
 }

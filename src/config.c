@@ -113,7 +113,7 @@ void config_defaults(Config *c)
         c->toolbar.action_order[act] = (uint8_t)act;
         c->toolbar.action_enabled |= 1u << act;
     }
-    c->toolbar.action_folded = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF);
+    c->toolbar.action_folded = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF) | (1u << TB_ACT_PRIVACY);
     c->toolbar.fold = true;
     c->tray = true;
     c->pin_top = true;
@@ -132,6 +132,24 @@ void config_defaults(Config *c)
 }
 
 void config_path(WCHAR *out, int cap) { ini_path(out, cap); }
+
+void config_log_path(WCHAR *out, int cap)
+{
+    if (!out || cap <= 0)
+        return;
+    out[0] = 0;
+    config_path(out, cap);
+    if (!out[0])
+        return;
+    WCHAR *sl = wcsrchr(out, L'\\');
+    static const WCHAR kLogName[] = L"sniplite.log";
+    int base = sl ? (int)(sl - out + 1) : 0;
+    if (base + COUNTOF(kLogName) > cap) {
+        out[0] = 0;
+        return;
+    }
+    lstrcpyW(out + base, kLogName);
+}
 
 bool config_default_dir(bool record, bool make, WCHAR *dir)
 {
@@ -351,7 +369,7 @@ static void load_toolbar(ToolbarLayout *layout, const WCHAR *path)
 static const WCHAR *const toolbar_action_names[TB_ACT_COUNT] = {
     [TB_ACT_PIN] = L"pin",         [TB_ACT_SAVE] = L"save",       [TB_ACT_TRANSLATE] = L"translate",
     [TB_ACT_OCR] = L"ocr",         [TB_ACT_OCRCOPY] = L"ocrcopy", [TB_ACT_LONG] = L"long",
-    [TB_ACT_REC] = L"rec",         [TB_ACT_GIF] = L"gif",
+    [TB_ACT_REC] = L"rec",         [TB_ACT_GIF] = L"gif",         [TB_ACT_PRIVACY] = L"privacy",
 };
 
 static void load_toolbar_actions(ToolbarLayout *layout, const WCHAR *path)
@@ -461,6 +479,7 @@ bool config_load(Config *c)
     c->app_name = GetPrivateProfileIntW(L"sniplite", L"app_name", 0, path) != 0;
     c->app_title = GetPrivateProfileIntW(L"sniplite", L"app_title", 0, path) != 0;
     c->open_capture = GetPrivateProfileIntW(L"sniplite", L"open_capture", 0, path) != 0;
+    c->debug_log = GetPrivateProfileIntW(L"sniplite", L"debug_log", 0, path) != 0;
     c->rec_format = ini_pick(path, L"rec_format", kRecFormats, COUNTOF(kRecFormats), REC_FMT_MP4);
     int rfps = (int)GetPrivateProfileIntW(L"sniplite", L"rec_fps", 30, path);
     c->rec_fps = (rfps == 10 || rfps == 15 || rfps == 30 || rfps == 60) ? rfps : 30;
@@ -528,9 +547,10 @@ bool config_save(const Config *c)
     wsprintfW(cross, L"%06X", (unsigned)c->cross_color);
     str_addf(&s,
              L"exit_ask=%d\r\ntheme=%s\r\ndetect=%s\r\nalso_save=%d\r\ncolor_hex=%d\r\ncross_color=%s\r\n"
-             L"file_name=%s\r\napp_name=%d\r\napp_title=%d\r\nopen_capture=%d\r\nsave_dir=",
+             L"file_name=%s\r\napp_name=%d\r\napp_title=%d\r\nopen_capture=%d\r\ndebug_log=%d\r\nsave_dir=",
              c->exit_ask ? 1 : 0, kThemes[c->theme], kDetects[c->detect], c->also_save ? 1 : 0, c->color_hex ? 1 : 0,
-             cross, kNames[c->name], c->app_name ? 1 : 0, c->app_title ? 1 : 0, c->open_capture ? 1 : 0);
+             cross, kNames[c->name], c->app_name ? 1 : 0, c->app_title ? 1 : 0, c->open_capture ? 1 : 0,
+             c->debug_log ? 1 : 0);
     str_add(&s, c->save_dir); /* by itself: str_addf stops at 1024 characters */
     str_add(&s, L"\r\nrec_dir=");
     str_add(&s, c->rec_dir);

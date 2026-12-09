@@ -303,6 +303,8 @@ HFUNC on_mouse_move, 32
         mov esi, eax
         cmp eax, B_TRANSLATE
         je .Lmm_warmocr
+        cmp eax, B_PRIVACY
+        je .Lmm_warmocr
         cmp eax, B_OCR                  /* about to be asked for the text: have the helper ready by the click */
         jb 1f
         cmp eax, B_OCRCOPY
@@ -1285,6 +1287,17 @@ FUNC on_key
         xor r12d, r12d
         test ax, ax
         sets r12b
+        cmp dword ptr [rip + g_log_enabled], 0
+        je .Lky_nolog
+        mov ecx, ebx
+        mov edx, edi
+        mov r8d, r12d
+        mov r9d, dword ptr [rip + O + OV_PHASE]
+        movzx eax, byte ptr [rip + O + OV_TE_ON]
+        shl eax, 8
+        or r9d, eax
+        call log_ov_key
+.Lky_nolog:
         cmp byte ptr [rip + O + OV_STYLE_PICK], 0
         je .Lky_not_sample
         cmp ebx, W_VK_ESCAPE

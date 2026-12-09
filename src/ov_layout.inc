@@ -59,8 +59,9 @@
 #define B_REC                        31
 #define B_GIF                        32
 #define B_TRANSLATE                  33
-#define B_LAST                       B_TRANSLATE /* the commands are B_UNDO .. B_LAST */
-#define TB_ITEMS                     25    /* maximum toolbar entries, separators included */
+#define B_PRIVACY                    34
+#define B_LAST                       B_PRIVACY /* the commands are B_UNDO .. B_LAST */
+#define TB_ITEMS                     26    /* maximum toolbar entries, separators included */
 #define B_SIZE                       40
 #define B_COLOR                      50
 #define B_CUSTOM                     58 /* custom color swatch and color dialog */

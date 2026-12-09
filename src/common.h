@@ -129,7 +129,7 @@ bool img_create(Img *im, int w, int h);
 void img_destroy(Img *im);
 
 #if !defined(CONSOLE) && !defined(SETUP)
-/* Reusable capture-excluded hollow border window (scroll.c, rec.c). */
+/* Hollow border window outside the target rect (scroll.c, rec.c). */
 void win_set_hollow_rgn(HWND hwnd, int w, int h, int t);
 HWND win_make_frame(const WCHAR *cls, RECT rc, int t, DWORD extra_ex);
 void win_move_frame(HWND hwnd, RECT rc, int t);
@@ -139,4 +139,12 @@ bool theme_is_dark(int theme_setting);
 bool clip_put_file(HWND owner, const WCHAR *path);
 bool shell_open(const WCHAR *file, const WCHAR *params);
 bool shell_reveal_file(const WCHAR *path);
+extern volatile LONG g_log_enabled;
+void log_configure(const WCHAR *path, bool enabled);
+void log_writef(const char *tag, const char *fmt, ...);
+void log_ov_key(int vk, int ctrl, int shift, int phase_te);
+void log_ov_btn(int id, int phase);
+void log_ov_finish(int act, int phase, int waiting);
+void log_ov_cancel(int phase);
+#define LOGF(tag, fmt, ...) do { if (g_log_enabled) log_writef((tag), (fmt), ##__VA_ARGS__); } while (0)
 #endif
