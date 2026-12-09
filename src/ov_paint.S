@@ -66,6 +66,7 @@
 #define PB_SIZES 1
 #define PB_COLORS 2
 #define PB_ORDER 4                      /* "to the front", "to the back", at the left: an annotation is picked */
+#define PB_STROKE 128                   /* line / arrow gradient toggle */
 #define PB_ARROW 64                     /* solid / dashed shaft */
 #define PB_MOSAIC 16                    /* pixelate / Gaussian blur */
 #define PB_FILL 8                       /* shape styles for rectangles and ellipses */
@@ -143,7 +144,7 @@
 .Lpanel_pass: .byte PASS_LABEL, PASS_MAG, PASS_BAR, PASS_BAR, PASS_TIP
 /* by tool: the runs of its property bar (a mosaic has no color, a spotlight neither
  * size nor color; the magnifier's sizes are its factors) */
-.Lpb_of: .byte 0, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS | PB_ARROW
+.Lpb_of: .byte 0, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS | PB_FILL, PB_SIZES | PB_COLORS | PB_STROKE, PB_SIZES | PB_COLORS | PB_ARROW | PB_STROKE
          .byte PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS, PB_SIZES | PB_MOSAIC, PB_SIZES | PB_COLORS, PB_SIZES | PB_COLORS
          .byte PB_SPOT, PB_SIZES | PB_COLORS, PB_SPOT | PB_COLORS
         .if . - .Lpb_of != T_HIGHLIGHT + 1
@@ -187,7 +188,7 @@ ovp_scale_key:
 .Lcell:         .space 4                /* mag_cell() */
 .Ltw:           .space 4                /* tool bar width */
 .Lth:           .space 4                /* bar height */
-.Lpw:           .space 4 * PB_ARROW * 2 /* property bar width by what it holds (PB_*); 0: no bar */
+.Lpw:           .space 4 * PB_STROKE * 2 /* property bar width by what it holds (PB_*); 0: no bar */
 .Lmag_w:        .space 4
 .Lmag_h:        .space 4
 /* measured text widths: valid for one font (handle, scale), measuring DC and language */
@@ -379,9 +380,13 @@ SFUNC scale_tab
         jz 7f
         lea eax, [rax + rcx*2]
         add eax, dword ptr [rip + .Ls9]
-7:      mov dword ptr [r8 + rdx*4], eax
+7:      test edx, PB_STROKE
+        jz 8f
+        add eax, ecx
+        add eax, dword ptr [rip + .Ls9]
+8:      mov dword ptr [r8 + rdx*4], eax
         inc edx
-        cmp edx, PB_ARROW * 2
+        cmp edx, PB_STROKE * 2
         jb 2b
         mov eax, dword ptr Ov(OV_S)
         mov dword ptr [rip + .Lst_key], eax
@@ -920,7 +925,7 @@ ENDF
 SFUNC tip_text
         ENDPROLOG
         lea eax, [rcx - B_CUSTOM]
-        cmp eax, B_ARROW_DASHED - B_CUSTOM
+        cmp eax, B_STROKE_GRADIENT - B_CUSTOM
         jbe .Ltip_style
         lea eax, [rcx - T_RECT]
         cmp eax, T_LAST - T_RECT
@@ -980,11 +985,18 @@ SFUNC pb_runs
 4:      mov edx, dword ptr Ov(OV_FILL)
         lea rax, [rip + .Lpb_of]
         movzx eax, byte ptr [rax + rcx]
-2:      test eax, PB_FILL
+        test eax, PB_STROKE
+        jz 2f
+        mov edx, dword ptr Ov(OV_STROKE)
+2:      test eax, PB_STROKE
+        jz 5f
+        test edx, STROKE_GRADIENT
+        jnz 6f
+5:      test eax, PB_FILL
         jz 3f
         cmp edx, SHAPE_GRADIENT
         jne 3f
-        and eax, ~PB_COLORS
+6:      and eax, ~PB_COLORS
 3:      ret
 ENDF
 
@@ -1115,7 +1127,13 @@ FUNC tb_items
         cmp edx, B_COLOR + 10
         jb 5b
 .Lti_fill:
-        test al, PB_ARROW
+        test al, PB_STROKE
+        jz 9f
+        test al, PB_COLORS
+        jz 6f
+        add r8d, dword ptr [rip + .Ls9]
+6:      TB_ITEM B_STROKE_GRADIENT
+9:      test al, PB_ARROW
         jz 8f
         add r8d, dword ptr [rip + .Ls9]
         TB_ITEM B_ARROW_SOLID
@@ -1246,7 +1264,10 @@ HFUNC tb_hit, 16
 12:     test r10d, PB_COLORS
         jz 11f
         HIT_RUN B_COLOR, 10
-11:     test r10d, PB_ARROW
+11:     test r10d, PB_STROKE
+        jz 14f
+        HIT_RUN B_STROKE_GRADIENT, 1
+14:     test r10d, PB_ARROW
         jz 13f
         HIT_RUN B_ARROW_SOLID, 2
 13:     test r10d, PB_MOSAIC

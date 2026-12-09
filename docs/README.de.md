@@ -27,7 +27,7 @@
 - **Schnell**: F1 drücken, und der Screenshot ist da, schneller als bei 99 % der Screenshot-Programme
 - **Schlank**: etwa 500 KB, nichts weiter zu installieren; der Kern für Aufnahme und Zeichnen ist in Assembler geschrieben
 - **Pins**: einen Screenshot über allen Fenstern anheften, damit er beim Arbeiten im Blick bleibt
-- **Gebogene Pfeile** lassen sich um Code oder Text führen. Wählen Sie einen Pfeil aus und ziehen Sie die beiden inneren Kontrollpunkte der kubischen Bézierkurve. Ein Doppelklick begradigt den Pfeil. In der Eigenschaftsleiste können Sie zwischen durchgezogener und gestrichelter Linie wechseln.
+- **Gebogene Pfeile** lassen sich um Code oder Text führen. Wählen Sie einen Pfeil aus und ziehen Sie die beiden inneren Kontrollpunkte der kubischen Bézierkurve. Ein Doppelklick begradigt den Pfeil. In der Eigenschaftsleiste können Sie zwischen durchgezogener und gestrichelter Linie wechseln. Linien und Pfeile teilen sich die Option „Linie mit Farbverlauf“. Jeder Strich verläuft von Cyan über Blau, Magenta und Korallenrot bis Orange.
 - **Komplett**: Screenshots, Pins, Pfeile, Text, Verpixeln, Spotlight, Lupe, alles dabei
 - **Messen**: Ein Bildschirmlinieal misst Abstand, Größe und Winkel zwischen zwei Punkten; Umschalt rastet auf 0°/45°/90° ein, Alt misst von der Mitte aus, Enter kopiert den Messwert; das Randlineal zeigt dauerhaft Skalen am oberen und linken Bildschirmrand, ein dünnes Fadenkreuz folgt der Maus und zeigt beim Anhalten die Koordinaten samt Pixel-Lupe
 - **Texterkennung**: liest den Text einer Aufnahme, auch Tabellen; ein optionales Modul, das vollständig auf dem eigenen Computer läuft

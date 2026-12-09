@@ -40,7 +40,6 @@ static const SizeSpec kSizeSpec[SZ_COUNT] = {
 
 static int tool_size[SZ_COUNT] = {4, 16, 10, 24, 13, 3};
 static int mosaic_style;
-static int arrow_dashed;
 static unsigned color_revision;
 static COLORREF custom_colors[16];
 
@@ -119,7 +118,7 @@ void ov_style_reset(void)
 {
     mosaic_style = 0;
     O[OV_HIGHLIGHT] = 0;
-    arrow_dashed = 0;
+    put_int(OV_STROKE, 0);
     for (int i = 0; i < SZ_COUNT; ++i)
         tool_size[i] = kSizeSpec[i].def;
 }
@@ -244,8 +243,10 @@ static bool is_shape(const OvAnno *a) { return a && (a->tool == T_RECT || a->too
 static int fill_style(void)
 {
     const OvAnno *a = picked();
-    if (prop_tool() == T_ARROW) return a ? a->dashed : arrow_dashed;
-    if (prop_tool() == T_MOSAIC) return a ? a->fill : mosaic_style;
+    int tool = prop_tool();
+    if (tool == T_ARROW) return a ? a->stroke : get_int(OV_STROKE);
+    if (tool == T_LINE) return (a ? a->stroke : get_int(OV_STROKE)) & STROKE_GRADIENT;
+    if (tool == T_MOSAIC) return a ? a->fill : mosaic_style;
     return is_shape(a) ? a->fill : get_int(OV_FILL);
 }
 
@@ -267,7 +268,8 @@ bool ov_blur_stack_needed(void)
 
 void ov_style_begin(OvAnno *a)
 {
-    if (a->tool == T_ARROW) a->dashed = arrow_dashed;
+    if (a->tool == T_ARROW) a->stroke = get_int(OV_STROKE);
+    if (a->tool == T_LINE) a->stroke = get_int(OV_STROKE) & STROKE_GRADIENT;
     if (is_shape(a)) a->fill = get_int(OV_FILL);
     if (a->tool == T_MOSAIC) a->fill = mosaic_style;
     if (a->tool == T_SPOT && O[OV_HIGHLIGHT]) {
@@ -340,12 +342,17 @@ bool ov_style_command(int id)
     }
     bool mosaic = id == B_PIXELATE || id == B_BLUR;
     bool arrow = id == B_ARROW_SOLID || id == B_ARROW_DASHED;
-    if (arrow || mosaic || (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT)) {
+    bool gradient = id == B_STROKE_GRADIENT;
+    if (gradient || arrow || mosaic || (id >= B_FILL && id <= B_FILL + SHAPE_GRADIENT)) {
         int tool = prop_tool();
         int fill;
-        if (arrow) {
+        int mask = gradient ? STROKE_GRADIENT : STROKE_DASHED;
+        if (gradient) {
+            if (tool != T_ARROW && tool != T_LINE) return true;
+            fill = fill_style() ^ mask;
+        } else if (arrow) {
             if (tool != T_ARROW) return true;
-            fill = id == B_ARROW_DASHED;
+            fill = (fill_style() & STROKE_GRADIENT) | (id == B_ARROW_DASHED ? STROKE_DASHED : 0);
         } else if (mosaic) {
             if (tool != T_MOSAIC) return true;
             fill = id == B_BLUR ? MOSAIC_BLUR : 0;
@@ -361,7 +368,7 @@ bool ov_style_command(int id)
             put_int(OV_ACT_VER, get_int(OV_ACT_VER) + 1);
             if (mosaic && !get_int(OV_BLUR_STACK) && ov_blur_stack_needed()) canvas_rebuild();
         }
-        if (arrow) arrow_dashed = fill;
+        if (gradient || arrow) put_int(OV_STROKE, (get_int(OV_STROKE) & ~mask) | (fill & mask));
         else if (mosaic) mosaic_style = fill;
         else put_int(OV_FILL, fill);
         return true;
@@ -406,7 +413,8 @@ uint64_t ov_style_key(void)
 
 bool ov_style_active(int id)
 {
-    if (id == B_ARROW_SOLID || id == B_ARROW_DASHED) return fill_style() == (id == B_ARROW_DASHED);
+    if (id == B_STROKE_GRADIENT) return (fill_style() & STROKE_GRADIENT) != 0;
+    if (id == B_ARROW_SOLID || id == B_ARROW_DASHED) return !!(fill_style() & STROKE_DASHED) == (id == B_ARROW_DASHED);
     if (id == B_PIXELATE || id == B_BLUR) return (fill_style() == MOSAIC_BLUR) == (id == B_BLUR);
     if (id == B_SPOT_MODE || id == B_HIGHLIGHT_MODE) {
         const OvAnno *a = picked();
@@ -421,6 +429,7 @@ bool ov_style_active(int id)
 const WCHAR *ov_style_tip(int id)
 {
     switch (id) {
+    case B_STROKE_GRADIENT: return T(GRADIENT_STROKE);
     case B_ARROW_SOLID: return T(ARROW_SOLID);
     case B_ARROW_DASHED: return T(ARROW_DASHED);
     case B_PIXELATE: return T(MOSAIC_PIXELATE);
@@ -462,7 +471,9 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
         float t = sp->max > sp->min ? (float)(sz - sp->min) / (float)(sp->max - sp->min) : 0.5f;
         t = t < 0.f ? 0.f : t > 1.f ? 1.f : t;
         float r = (2.0f + t * 7.5f) * sc;
-        bool fixed_color = tool == T_MOSAIC || ((tool == T_RECT || tool == T_ELLIPSE) && fill_style() == SHAPE_GRADIENT);
+        bool fixed_color = tool == T_MOSAIC ||
+            ((tool == T_LINE || tool == T_ARROW) && (fill_style() & STROKE_GRADIENT)) ||
+            ((tool == T_RECT || tool == T_ELLIPSE) && fill_style() == SHAPE_GRADIENT);
         uint32_t dc = fixed_color ? ui_pal[P_ICON] : current_color();
         if (dc == ui_pal[P_HIDE])
             dc = ui_pal[P_SHOWN];
@@ -473,6 +484,14 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
         wsprintfW(txt, tool == T_LENS ? L"\x00D7%d" : L"%d", sz);
         draw_text_in(band, &tr, txt, ui_pal[P_ICON]);
         GdiFlush();
+        return true;
+    }
+    if (id == B_STROKE_GRADIENT) {
+        int pad = (button->right - button->left) / 4;
+        int left = button->left + pad, right = button->right - pad;
+        int cy = (button->top + button->bottom) / 2, h = MAXI(1, pad / 3);
+        for (int x = left; x < right; ++x)
+            d_fill(s, (RECT){x, cy - h, x + 1, cy + h}, ov_gradient_color(x - left, right - left));
         return true;
     }
     if (id == B_ARROW_SOLID || id == B_ARROW_DASHED) {
@@ -549,7 +568,7 @@ bool ov_style_button(const Surf *s, int id, const RECT *button, const RECT *band
 }
 
 /* Reference swatches run left to right in the shape's own coordinate space. */
-static uint32_t gradient_color(int offset, int width)
+uint32_t ov_gradient_color(int offset, int width)
 {
     static const struct { int pos, r, g, b; } stops[] = {
         {0, 0, 198, 255}, {20, 69, 160, 255}, {42, 234, 87, 233},
@@ -588,7 +607,7 @@ void ov_style_gradient(const OvAnno *a, const Surf *s)
     float rx = width * .5f, ry = (r.bottom - r.top) * .5f;
     float cx = r.left + rx, cy = r.top + ry;
     for (int x = clip.left; x < clip.right; ++x) {
-        uint32_t color = gradient_color(x - r.left, width);
+        uint32_t color = ov_gradient_color(x - r.left, width);
         if (a->tool == T_RECT) {
             RECT col = {x, clip.top, x + 1, clip.bottom};
             if (x < r.left + a->size || x >= r.right - a->size ||
@@ -771,7 +790,7 @@ void ov_style_region(const OvAnno *a, const Surf *s)
                 continue;
             }
             uint32_t c = highlight ? multiply_pixel(*dst, ink) :
-                         a->fill == SHAPE_GRADIENT ? gradient_color(x - r.left, width) : a->color;
+                         a->fill == SHAPE_GRADIENT ? ov_gradient_color(x - r.left, width) : a->color;
             float left = x - cx;
             if (left >= -solid && left + 1.f <= solid &&
                 (!outline || hole_edge == 0.f || left >= hole_edge || left + 1.f <= -hole_edge)) {

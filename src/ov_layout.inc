@@ -73,6 +73,9 @@
 #define B_BLUR                       64
 #define B_ARROW_SOLID                67
 #define B_ARROW_DASHED               68
+#define B_STROKE_GRADIENT            69
+#define STROKE_DASHED                1
+#define STROKE_GRADIENT              2
 #define MOSAIC_BLUR                  1
 #define ACT_COPY                     0
 #define ACT_SAVE                     1
@@ -126,7 +129,7 @@
 #define AN_NTEXT                     40
 #define AN_NUM                       44
 #define AN_FILL                      44 /* rectangle/ellipse/mosaic style; shares the number tool's field */
-#define AN_DASHED                    44 /* arrow only */
+#define AN_STROKE                    44 /* STROKE_* flags for lines and arrows */
 #define AN_BYTES                     48
 
 /* Op */
@@ -279,7 +282,8 @@
 #define OV_EXPAND0                   2816 /* RECT: O.sel before the current auto-expand drag */
 #define OV_BLUR_STACK                2832 /* canvas includes the live layers sampled by a blur */
 #define OV_BLUR_STACK_VER            2836 /* OV_ACT_VER baked into that canvas */
-#define OV_BYTES                     2840
+#define OV_STROKE                    2840 /* default STROKE_* flags */
+#define OV_BYTES                     2848
 
 /* element sizes */
 #define OV_FONTS_BYTES               16

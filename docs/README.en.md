@@ -27,7 +27,7 @@
 - **Fast**: press F1 and the screenshot is there, sooner than in 99% of screenshot tools
 - **Light**: about 500 KB, nothing else to install; the capture and drawing core is written in assembly
 - **Pins**: pin a screenshot on top of every other window, so it stays in view while you work
-- **Curved arrows** let you point around code or text. Select an arrow and drag its two inner control points to shape a cubic Bézier curve. Double-click the curve to straighten it. Choose a solid or dashed stroke in the property bar.
+- **Curved arrows** let you point around code or text. Select an arrow and drag its two inner control points to shape a cubic Bézier curve. Double-click the curve to straighten it. Choose a solid or dashed stroke in the property bar. Lines and arrows share the Gradient stroke toggle. Each stroke runs from cyan through blue, magenta and coral to orange.
 - **Complete**: screenshots, pins, arrows, text, mosaic, spotlight, magnifier: it is all there
 - **Measure**: a screen ruler measures the distance, size and angle between two points; Shift snaps to 0°/45°/90°, Alt measures from the centre, Enter copies the readout; an edge ruler keeps ticks along the top and left edges, and a crosshair follows the mouse with a coordinate box when it stops and a pixel loupe — the two run and switch independently in the tray menu
 - **Text recognition**: read the text in a capture, tables included; an optional module that runs entirely on your computer
