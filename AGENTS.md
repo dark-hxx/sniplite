@@ -27,7 +27,7 @@ sniplite 面向 Windows 10/11 x64，使用 C11 和 x86-64 汇编，直接调用 
 | 模块校验 | `module_archive.c` / `module_archive.h`：OCR 与离线翻译共用的 SHA-256、受限 DEFLATE 解码；离线版本清单在 `translate_engine.inc`、`translate_models.inc` |
 | 网络与 JSON | `http.c` / `http.h`：按需加载 WinHTTP，供更新、下载和翻译使用；翻译请求异步取消、限制响应体并禁止自动重定向；`json.c` / `json.h`：受限 JSON 解析、JSON Pointer 和模板字符串替换 |
 | 录屏 | `rec.c`：区域准备、倒计时及控制界面；`rec_av.c`：DXGI/GDI 捕获、MP4/GIF 编码、可选 WASAPI 音频及光标/点击效果 |
-| 配置与语言 | `config.c` / `config.h`：INI 配置；`settings.c`：首选项行为，`preferences_pages.inc` / `preferences_style.inc`：十页布局与主题绘制，`ripple.c` / `ripple.h`：按钮动画；`lang.c` / `lang.h` / `lang.inc` / `lang_text.h`：八语言文案及 C、汇编访问接口 |
+| 配置与语言 | `config.c` / `config.h`：INI 配置；`settings.c`：首选项行为，`preferences_pages.inc` / `preferences_style.inc`：十一页布局与主题绘制，`ripple.c` / `ripple.h`：按钮动画；`lang.c` / `lang.h` / `lang.inc` / `lang_text.h`：八语言文案及 C、汇编访问接口 |
 | 公共基础 | `common.h` / `util.c`：内存、字符串、参数、几何、图像及系统工具；`crt.c`：程序实际需要的少量 C 库函数实现 |
 | 安装与更新 | `setup.c`、`install.h`、`update.c`、`uninstall.c`；资源定义在 `res/` |
 

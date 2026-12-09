@@ -27,8 +27,8 @@ static struct {
 } style;
 /* Sidebar icons share the same Lucide outline set as the capture toolbar. */
 static const int kPageIcon[PG_COUNT] = {
-    [PG_GENERAL] = IC_SLIDERS,   [PG_CAPTURE] = IC_CAPTURE, [PG_PIN] = IC_PIN,     [PG_RECORD] = IC_VIDEO,
-    [PG_PICKER] = IC_EYEDROPPER, [PG_OCR] = IC_OCR,         [PG_TRANSLATE] = IC_TRANSLATE,
+    [PG_GENERAL] = IC_SLIDERS,   [PG_CAPTURE] = IC_CAPTURE, [PG_TOOLBAR] = IC_PEN,   [PG_PIN] = IC_PIN,
+    [PG_RECORD] = IC_VIDEO,      [PG_PICKER] = IC_EYEDROPPER, [PG_OCR] = IC_OCR,     [PG_TRANSLATE] = IC_TRANSLATE,
     [PG_HOTKEYS] = IC_KEYBOARD,  [PG_UPDATE] = IC_REFRESH,  [PG_ABOUT] = IC_INFO,
 };
 _Static_assert(COUNTOF(kPageIcon) == PG_COUNT, "one icon per page");

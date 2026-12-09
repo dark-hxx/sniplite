@@ -362,17 +362,21 @@ static int compose_page(int which, int width, bool create)
     f->create = create;
     f->measure_dc = GetDC(p);
     memset(&deck[which], 0, sizeof deck[which]);
-    int jump = which == PG_HOTKEYS && f->width >= dip(p, 360) ? MINI(dip(p, 160), f->width / 2) : 0;
+    int top_btn = which == PG_HOTKEYS ? PREF_TO_BUILTIN : which == PG_TOOLBAR ? IDC_DEFAULTS : 0;
+    const WCHAR *top_label = which == PG_HOTKEYS ? T(P_BUILTIN) : which == PG_TOOLBAR ? T(DEFAULTS) : NULL;
+    int jump = top_btn && f->width >= dip(p, 360)
+                   ? (which == PG_HOTKEYS ? MINI(dip(p, 160), f->width / 2) : MINI(action_width(f, top_label), f->width / 2))
+                   : 0;
     int title_width = jump ? f->width - jump - dip(p, 12) : f->width;
     int lines = measured(f, g_tr[kTabLabels[which]], title_width, style.title);
     widget(f, PREF_TITLE, ROW_TITLE, g_tr[kTabLabels[which]], f->left, f->y, title_width, lines + 2);
+    int top_bh = jump ? (which == PG_HOTKEYS ? dip(p, 28) : button_height(f, top_label, jump)) : 0;
     if (jump)
-        widget(f, PREF_TO_BUILTIN, ROW_ACTION, T(P_BUILTIN), f->left + f->width - jump, f->y + (lines - dip(p, 28)) / 2,
-               jump, dip(p, 28));
-    f->y += lines + dip(p, 14);
-    if (which == PG_HOTKEYS && !jump) {
-        int a = action_width(f, T(P_BUILTIN)), bh = button_height(f, T(P_BUILTIN), a);
-        widget(f, PREF_TO_BUILTIN, ROW_ACTION, T(P_BUILTIN), f->left, f->y, a, bh);
+        widget(f, top_btn, ROW_ACTION, top_label, f->left + f->width - jump, f->y + (lines - top_bh) / 2, jump, top_bh);
+    f->y += MAXI(lines, top_bh) + dip(p, 14);
+    if (top_btn && !jump) {
+        int a = action_width(f, top_label), bh = button_height(f, top_label, a);
+        widget(f, top_btn, ROW_ACTION, top_label, f->left, f->y, a, bh);
         f->y += bh + dip(p, 14);
     }
     switch (which) {
@@ -421,6 +425,8 @@ static int compose_page(int which, int width, bool create)
         line_radio(f, IDC_DXGI, T(C_DXGI));
         line_radio(f, IDC_GDI, T(C_GDI));
         card_close(f);
+        break;
+    case PG_TOOLBAR:
         head_help(f, T(P_TOOLBAR), S_P_TOOLBAR_HINT);
         card_open(f);
         line_switch(f, PREF_TOOL_FOLD, T(P_TOOL_FOLD), 0);
@@ -542,7 +548,8 @@ static int compose_page(int which, int width, bool create)
         break;
     }
     }
-    if (which != PG_ABOUT && which != PG_OCR && which != PG_TRANSLATE && !(which == PG_UPDATE && S.portable)) {
+    if (which != PG_ABOUT && which != PG_OCR && which != PG_TRANSLATE && which != PG_TOOLBAR &&
+        !(which == PG_UPDATE && S.portable)) {
         f->y += dip(p, 6);
         int a = action_width(f, T(DEFAULTS)), bh = button_height(f, T(DEFAULTS), a);
         widget(f, IDC_DEFAULTS, ROW_ACTION, T(DEFAULTS), f->left, f->y, a, bh);
