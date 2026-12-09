@@ -221,9 +221,18 @@ static bool foreground(uint32_t pixel, uint32_t bg)
 {
     for (int shift = 0; shift <= 16; shift += 8) {
         int delta = (int)((pixel >> shift) & 255) - (int)((bg >> shift) & 255);
-        if (delta < -5 || delta > 5) return true;
+        if (delta < -3 || delta > 3) return true;
     }
     return false;
+}
+
+static void vote_color(uint32_t colors[8], int votes[8], uint32_t c)
+{
+    c &= 0xffffff;
+    int i = 0;
+    while (i < 8 && votes[i] && colors[i] != c) ++i;
+    if (i < 8) { colors[i] = c; ++votes[i]; }
+    else for (i = 0; i < 8; ++i) --votes[i];
 }
 
 /* Sample chat margins and interior. Exact colors retain the small difference
@@ -233,31 +242,28 @@ static uint32_t background(const Img *im)
     uint32_t colors[8] = {0};
     int votes[8] = {0};
     for (int y = 0; y < im->h; y += MAXI(1, im->h / 40))
-        for (int x = 0; x < im->w; x += MAXI(1, im->w / 64)) {
-            uint32_t c = im->px[(size_t)y * im->w + x] & 0xffffff;
-            int i = 0;
-            while (i < 8 && votes[i] && colors[i] != c) ++i;
-            if (i < 8) { colors[i] = c; ++votes[i]; }
-            else for (i = 0; i < 8; ++i) --votes[i];
-        }
+        for (int x = 0; x < im->w; x += MAXI(1, im->w / 64))
+            vote_color(colors, votes, im->px[(size_t)y * im->w + x]);
     int best = 0;
     for (int i = 1; i < 8; ++i)
         if (votes[i] > votes[best]) best = i;
     return colors[best];
 }
 
+static bool beside_line(RECT a, RECT t, bool left)
+{
+    int size = a.bottom - a.top;
+    int gap = left ? t.left - a.right : a.left - t.right;
+    int mid = (t.top + t.bottom) / 2 - a.top;
+    return gap >= -size / 12 && gap <= size * 3 / 2 && mid >= -size / 8 && mid <= size * 3 / 2;
+}
+
 /* Require text next to the candidate at avatar height (or just below the
  * nickname). This rejects standalone square icons elsewhere in the window. */
 static bool beside_message(RECT a, const OcrOut *ocr, bool left)
 {
-    int size = a.bottom - a.top;
-    for (int i = 0; i < ocr->n; ++i) {
-        RECT t = ocr->line[i].rc;
-        int gap = left ? t.left - a.right : a.left - t.right;
-        int mid = (t.top + t.bottom) / 2 - a.top;
-        if (gap >= -size / 12 && gap <= size * 3 / 2 && mid >= -size / 8 && mid <= size * 3 / 2)
-            return true;
-    }
+    for (int i = 0; i < ocr->n; ++i)
+        if (beside_line(a, ocr->line[i].rc, left)) return true;
     return false;
 }
 
@@ -278,7 +284,7 @@ static void sender_label(const Img *im, uint32_t bg, RECT a, bool left, Regions 
     if (split <= a.top || probe <= 0) return;
     int first = -1, last = -1;
     for (int x = 0; x < reach; ++x) {
-        if (x - last > (last < 0 ? size : size / 2)) break;
+        if (x - last > (last < 0 ? size * 3 / 2 : size / 2)) break;
         for (int y = a.top; y < split; ++y) {
             if (foreground(im->px[(size_t)y * im->w + origin + dir * x], bg)) {
                 if (first < 0) first = x;
@@ -293,18 +299,179 @@ static void sender_label(const Img *im, uint32_t bg, RECT a, bool left, Regions 
     }
 }
 
+typedef struct {
+    RECT rc;
+    uint32_t bg;
+    bool left;
+} Avatar;
+
+typedef struct {
+    RECT rc;
+    uint32_t bg;
+} Cand;
+
+static bool rect_overlaps(RECT a, RECT b)
+{
+    RECT ov = rect_isect(a, b);
+    return !rect_empty(&ov);
+}
+
+static bool line_matched(RECT t, const Avatar *found, int nfound)
+{
+    for (int i = 0; i < nfound; ++i)
+        if (rect_overlaps(found[i].rc, t) || beside_line(found[i].rc, t, found[i].left))
+            return true;
+    return false;
+}
+
+static bool sample_line_bg(const Img *im, RECT rc, uint32_t *out)
+{
+    uint32_t colors[8] = {0};
+    int votes[8] = {0};
+    int x0 = MAXI(0, rc.left), x1 = MINI(im->w, rc.right);
+    int y0 = MAXI(0, rc.top), y1 = MINI(im->h, rc.bottom);
+    int sx = MAXI(1, (x1 - x0) / 32), sy = MAXI(1, (y1 - y0) / 8);
+    int ys[2] = {rc.top - 3, rc.bottom + 3};
+    int xs[2] = {rc.left - 4, rc.right + 4};
+    for (int k = 0; k < 2; ++k) {
+        if (ys[k] >= 0 && ys[k] < im->h)
+            for (int x = x0; x < x1; x += sx)
+                vote_color(colors, votes, im->px[(size_t)ys[k] * im->w + x]);
+        if (xs[k] >= 0 && xs[k] < im->w)
+            for (int y = y0; y < y1; y += sy)
+                vote_color(colors, votes, im->px[(size_t)y * im->w + xs[k]]);
+    }
+    int best = 0;
+    for (int i = 1; i < 8; ++i)
+        if (votes[i] > votes[best]) best = i;
+    if (votes[best] <= 0) return false;
+    uint32_t bg = colors[best];
+    int total = 0, match = 0;
+    for (int k = 0; k < 2; ++k) {
+        if (ys[k] >= 0 && ys[k] < im->h)
+            for (int x = x0; x < x1; x += sx) {
+                ++total;
+                if (!foreground(im->px[(size_t)ys[k] * im->w + x], bg)) ++match;
+            }
+        if (xs[k] >= 0 && xs[k] < im->w)
+            for (int y = y0; y < y1; y += sy) {
+                ++total;
+                if (!foreground(im->px[(size_t)y * im->w + xs[k]], bg)) ++match;
+            }
+    }
+    if (!total || match * 100 < total * 60) return false;
+    *out = bg;
+    return true;
+}
+
+static bool row_has_bg(const Img *im, int y, int x0, int x1, uint32_t bg)
+{
+    const uint32_t *row = im->px + (size_t)y * im->w;
+    int total = 0, match = 0;
+    for (int x = x0; x < x1; x += 2) {
+        ++total;
+        if (!foreground(row[x], bg)) ++match;
+    }
+    return total > 0 && match * 2 >= total;
+}
+
+static bool band_has_bg(const Img *im, int y0, int y1, int dir, int x0, int x1, uint32_t bg)
+{
+    int run = 0;
+    for (int y = y0; dir > 0 ? y <= y1 : y >= y1; y += 2 * dir) {
+        if (y < 0 || y >= im->h) break;
+        if (row_has_bg(im, y, x0, x1, bg)) {
+            if (++run >= 2) return true;
+        } else {
+            run = 0;
+        }
+    }
+    return false;
+}
+
+/* Reject floating bubbles/cards enclosed on all four sides by the primary
+ * background, while keeping pinned/selected chat-list rows and full panes. */
+static bool on_panel_bg(const Img *im, RECT box, int min_side, uint32_t bg0)
+{
+    int rows[3] = {
+        CLAMPI(box.top, 0, im->h - 1),
+        CLAMPI((box.top + box.bottom) / 2, 0, im->h - 1),
+        CLAMPI(box.bottom - 1, 0, im->h - 1),
+    };
+    int lmax = 0, rmax = 0;
+    for (int i = 0; i < 3; ++i) {
+        const uint32_t *row = im->px + (size_t)rows[i] * im->w;
+        int lcnt = 0, rcnt = 0;
+        for (int x = 0; x < box.left; ++x)
+            if (!foreground(row[x], bg0)) ++lcnt;
+        for (int x = MAXI(0, box.right); x < im->w; ++x)
+            if (!foreground(row[x], bg0)) ++rcnt;
+        lmax = MAXI(lmax, lcnt);
+        rmax = MAXI(rmax, rcnt);
+    }
+    if (lmax < min_side || rmax < min_side) return true;
+    int x0 = CLAMPI(box.left, 0, im->w - 1);
+    int x1 = CLAMPI(box.right, x0 + 1, im->w);
+    int span = MAXI(120, (box.bottom - box.top) * 3);
+    bool above = band_has_bg(im, box.top - 2, MAXI(0, box.top - span), -1, x0, x1, bg0);
+    bool below = band_has_bg(im, box.bottom + 1, MINI(im->h - 1, box.bottom + span), 1, x0, x1, bg0);
+    return !(above && below);
+}
+
+static bool beside_content(const Img *im, uint32_t bg, RECT a, bool left)
+{
+    int size = a.bottom - a.top;
+    int sx0 = left ? a.right + 2 : MAXI(0, a.left - size);
+    int sx1 = left ? MINI(im->w, a.right + size) : MAXI(0, a.left - 2);
+    int sy0 = MAXI(0, a.top), sy1 = MINI(im->h, a.bottom + size / 4);
+    if (sx1 <= sx0 || sy1 <= sy0) return false;
+    int x0 = sx1, x1 = sx0, y0 = sy1, y1 = sy0, hits = 0;
+    for (int y = sy0; y < sy1; y += 2) {
+        const uint32_t *row = im->px + (size_t)y * im->w;
+        for (int x = sx0; x < sx1; x += 2) {
+            if (!foreground(row[x], bg)) continue;
+            x0 = MINI(x0, x); x1 = MAXI(x1, MINI(sx1, x + 2));
+            y0 = MINI(y0, y); y1 = MAXI(y1, MINI(sy1, y + 2));
+            ++hits;
+        }
+    }
+    if (!hits) return false;
+    int gap = left ? x0 - sx0 : sx1 - x1;
+    int need = MAXI(8, size / 4);
+    return gap <= size / 2 && x1 - x0 >= need && y1 - y0 >= need &&
+        hits * 4 >= MAXI(16, size * size / 24);
+}
+
+static bool outer_clear(const Img *im, uint32_t bg, RECT a, bool left)
+{
+    int size = a.bottom - a.top, pad = MAXI(4, size / 8), dir = left ? -1 : 1;
+    int x0 = left ? a.left - pad - 1 : a.right + pad, hit = -1;
+    int y_end = MINI(im->h, a.bottom);
+    for (int x = x0; x >= 0 && x < im->w; x += dir) {
+        int cnt = 0;
+        for (int y = MAXI(0, a.top); y < y_end; y += 2)
+            if (foreground(im->px[(size_t)y * im->w + x], bg)) ++cnt;
+        if (cnt * 2 >= MAXI(4, size / 4)) { hit = x; break; }
+    }
+    if (hit < 0) return true;
+    int dist = left ? a.left - hit : hit - a.right;
+    if (dist > size) return false;
+    int top_y = MAXI(0, a.top - size / 2);
+    int bot_y = MINI(im->h - 1, a.bottom + size / 2);
+    return foreground(im->px[(size_t)top_y * im->w + hit], bg) &&
+        foreground(im->px[(size_t)bot_y * im->w + hit], bg);
+}
+
 /* Four-connected foreground components on a reduced grid. A one-cell border
  * keeps the flood fill bounded. Both round and rounded-square avatars have
  * a near-square bounding box with substantial foreground coverage. */
-static bool avatars(const Img *im, const OcrOut *ocr, Regions *r)
+static void scan_avatars(const Img *im, const OcrOut *ocr, BYTE *grid, int *queue,
+                         int step, int cols, int rows, uint32_t bg, uint32_t bg0,
+                         bool primary, Avatar *found, int *nfound,
+                         Cand *cands, int *ncands, Regions *r)
 {
-    int step = MAXI(2, (MAXI(im->w, im->h) + 1599) / 1600);
-    int cols = (im->w + step - 1) / step + 2, rows = (im->h + step - 1) / step + 2;
     int cells = cols * rows;
-    BYTE *grid = mem_alloc(cells);
-    int *queue = mem_alloc((size_t)cells * sizeof(int));
-    if (!grid || !queue) { mem_free(grid); mem_free(queue); return false; }
-    uint32_t bg = background(im);
+    memset(grid, 0, (size_t)cells);
     for (int y = 0; y < im->h; y += step)
         for (int x = 0; x < im->w; x += step)
             grid[(y / step + 1) * cols + x / step + 1] = foreground(im->px[(size_t)y * im->w + x], bg);
@@ -326,14 +493,205 @@ static bool avatars(const Img *im, const OcrOut *ocr, Regions *r)
         if (h * step < 16 || h * step > 256 || w * 100 < h * 85 || w * 100 > h * 116 ||
             n * 100 < w * h * 53) continue;
         RECT a = {(x0 - 1) * step, (y0 - 1) * step, MINI(im->w, x1 * step), MINI(im->h, y1 * step)};
+        if (!primary) {
+            if (!on_panel_bg(im, a, (a.bottom - a.top) / 2, bg0)) continue;
+            bool dup = false;
+            for (int i = 0; i < *nfound && !dup; ++i)
+                dup = rect_overlaps(found[i].rc, a);
+            if (dup) continue;
+        }
         bool left = a.left + a.right < im->w;
         if (!beside_message(a, ocr, left)) {
             left = !left; /* a sidebar or an asymmetric crop can move the chat column */
-            if (!beside_message(a, ocr, left)) continue;
+            if (!beside_message(a, ocr, left)) {
+                if (*ncands < PRIVACY_MAX_RECTS) cands[(*ncands)++] = (Cand){a, bg};
+                continue;
+            }
         }
+        if (*nfound < PRIVACY_MAX_RECTS) found[(*nfound)++] = (Avatar){a, bg, left};
         add_region(r, a, step);
         sender_label(im, bg, a, left, r);
     }
+}
+
+/* Match avatars beside non-OCR messages (images, stickers, voice bubbles, or
+ * short tokens missed by OCR) using established avatar columns or opposite side. */
+static void match_column_candidates(const Img *im, int step, const Cand *cands, int ncands,
+                                    Avatar *found, int *nfound, Regions *r)
+{
+    for (int pass = 0; pass < 3; ++pass) {
+        for (int i = 0; i < ncands; ++i) {
+            Cand c = cands[i];
+            bool dup = false;
+            for (int j = 0; j < *nfound && !dup; ++j)
+                dup = rect_overlaps(found[j].rc, c.rc);
+            if (dup) continue;
+            int ch = c.rc.bottom - c.rc.top;
+            bool side = false, ok = false;
+            if (pass != 1) {
+                for (int j = 0; j < *nfound; ++j) {
+                    Avatar f = found[j];
+                    if (foreground(c.bg, f.bg)) continue;
+                    int fh = f.rc.bottom - f.rc.top, tol = MAXI(4, fh / 4);
+                    int dl = c.rc.left - f.rc.left, dr = c.rc.right - f.rc.right, dh = ch - fh;
+                    if (dl < -tol || dl > tol || dr < -tol || dr > tol || dh < -tol || dh > tol) continue;
+                    if (!beside_content(im, c.bg, c.rc, f.left)) continue;
+                    side = f.left;
+                    ok = true;
+                    break;
+                }
+            } else {
+                side = c.rc.left + c.rc.right < im->w;
+                bool has_side = false, has_other = false;
+                for (int j = 0; j < *nfound; ++j) {
+                    Avatar f = found[j];
+                    if (foreground(c.bg, f.bg)) continue;
+                    if (f.left == side) { has_side = true; break; }
+                    int fh = f.rc.bottom - f.rc.top, tol = MAXI(4, fh / 4), dh = ch - fh;
+                    if (dh >= -tol && dh <= tol) has_other = true;
+                }
+                if (!has_side && has_other && outer_clear(im, c.bg, c.rc, side) &&
+                    beside_content(im, c.bg, c.rc, side))
+                    ok = true;
+            }
+            if (!ok) continue;
+            if (*nfound < PRIVACY_MAX_RECTS) found[(*nfound)++] = (Avatar){c.rc, c.bg, side};
+            add_region(r, c.rc, step);
+            sender_label(im, c.bg, c.rc, side, r);
+        }
+    }
+}
+
+/* Recover avatars whose outer fill matches the surrounding background (e.g. a
+ * white-background avatar on a #FFFFFF theme) using the established avatar column. */
+static void recover_column_avatars(const Img *im, const OcrOut *ocr, int step, uint32_t bg0,
+                                   Avatar *found, int *nfound, Regions *r)
+{
+    int base = *nfound;
+    for (int i = 0; i < ocr->n; ++i) {
+        RECT t = ocr->line[i].rc;
+        if (line_matched(t, found, *nfound)) continue;
+        uint32_t lbg = 0;
+        bool have_lbg = sample_line_bg(im, t, &lbg) && on_panel_bg(im, t, MAXI(20, t.bottom - t.top), bg0);
+        for (int k = 0; k < base; ++k) {
+            bool left = found[k].left;
+            int ref_sz = found[k].rc.bottom - found[k].rc.top;
+            int gap = left ? t.left - found[k].rc.right : found[k].rc.left - t.right;
+            if (gap < -ref_sz / 12 || gap > ref_sz * 3 / 2) continue;
+
+            bool seen_col = false;
+            for (int p = 0; p < k && !seen_col; ++p)
+                seen_col = found[p].left == left &&
+                    found[p].rc.left - found[k].rc.left >= -ref_sz / 4 &&
+                    found[p].rc.left - found[k].rc.left <= ref_sz / 4 &&
+                    found[p].rc.right - found[k].rc.right >= -ref_sz / 4 &&
+                    found[p].rc.right - found[k].rc.right <= ref_sz / 4;
+            if (seen_col) continue;
+
+            int sum_l = 0, sum_r = 0, sum_h = 0, cnt = 0;
+            for (int m = 0; m < base; ++m) {
+                if (found[m].left != left) continue;
+                int dl = found[m].rc.left - found[k].rc.left;
+                int dr = found[m].rc.right - found[k].rc.right;
+                if (dl < -ref_sz / 4 || dl > ref_sz / 4 || dr < -ref_sz / 4 || dr > ref_sz / 4) continue;
+                sum_l += found[m].rc.left;
+                sum_r += found[m].rc.right;
+                sum_h += found[m].rc.bottom - found[m].rc.top;
+                ++cnt;
+            }
+            int col_l = CLAMPI(sum_l / cnt, 0, im->w);
+            int col_r = CLAMPI(sum_r / cnt, col_l, im->w);
+            int size = MAXI(16, sum_h / cnt);
+            if (col_r - col_l < 16) continue;
+
+            uint32_t slot_bg = have_lbg ? lbg : found[k].bg;
+            int sy0 = MAXI(0, t.top - size / 2);
+            int sy1 = MINI(im->h, MAXI(t.bottom + size / 2, t.top + size) + 2);
+            bool blocked = false;
+            for (int j = 0; j < *nfound && !blocked; ++j) {
+                if (found[j].rc.right <= col_l || found[j].rc.left >= col_r) continue;
+                if (found[j].rc.bottom <= t.top) sy0 = MAXI(sy0, found[j].rc.bottom + 2);
+                else if (found[j].rc.top >= t.bottom) sy1 = MINI(sy1, found[j].rc.top - 2);
+                else blocked = true;
+            }
+            if (blocked || sy1 - sy0 < MAXI(8, size / 5)) continue;
+
+            int ix0 = col_r, ix1 = col_l, iy0 = sy1, iy1 = sy0, ink = 0;
+            for (int y = sy0; y < sy1; ++y) {
+                const uint32_t *row = im->px + (size_t)y * im->w;
+                for (int x = col_l; x < col_r; ++x) {
+                    if (!foreground(row[x], slot_bg)) continue;
+                    ix0 = MINI(ix0, x); ix1 = MAXI(ix1, x + 1);
+                    iy0 = MINI(iy0, y); iy1 = MAXI(iy1, y + 1);
+                    ++ink;
+                }
+            }
+            if (ink < MAXI(16, size * size / 64)) continue;
+            if (ix1 - ix0 < MAXI(8, size / 5) || iy1 - iy0 < MAXI(8, size / 5)) continue;
+            if ((iy0 == sy0 && sy0 > 0) || (iy1 == sy1 && sy1 < im->h) || iy1 - iy0 > size + size / 8) continue;
+
+            int top = MINI(t.top, iy0);
+            if (iy1 - top > size) top = (iy0 + iy1 - size) / 2;
+            top = CLAMPI(top, 0, MAXI(0, im->h - size));
+            RECT cand = {col_l, top, col_r, MINI(im->h, top + size)};
+            if (!beside_line(cand, t, left)) continue;
+            bool dup = false;
+            for (int j = 0; j < *nfound && !dup; ++j)
+                dup = rect_overlaps(found[j].rc, cand);
+            if (dup) continue;
+
+            int sep_l = left ? MAXI(col_r, ix1) : t.right;
+            int sep_r = left ? t.left : MINI(col_l, ix0);
+            bool has_sep = false;
+            for (int x = sep_l; x < sep_r && !has_sep; ++x) {
+                int y = cand.top;
+                for (; y < cand.bottom; ++y)
+                    if (foreground(im->px[(size_t)y * im->w + x], slot_bg)) break;
+                if (y == cand.bottom) has_sep = true;
+            }
+            if (!has_sep) continue;
+
+            if (*nfound < PRIVACY_MAX_RECTS) found[(*nfound)++] = (Avatar){cand, slot_bg, left};
+            add_region(r, cand, step);
+            sender_label(im, slot_bg, cand, left, r);
+            break;
+        }
+    }
+}
+
+static bool avatars(const Img *im, const OcrOut *ocr, Regions *r)
+{
+    int step = MAXI(2, (MAXI(im->w, im->h) + 1599) / 1600);
+    int cols = (im->w + step - 1) / step + 2, rows = (im->h + step - 1) / step + 2;
+    int cells = cols * rows;
+    BYTE *grid = mem_alloc(cells);
+    int *queue = mem_alloc((size_t)cells * sizeof(int));
+    Avatar *found = mem_alloc(PRIVACY_MAX_RECTS * sizeof *found);
+    Cand *cands = mem_alloc(PRIVACY_MAX_RECTS * sizeof *cands);
+    if (!grid || !queue || !found || !cands) {
+        mem_free(cands); mem_free(found); mem_free(queue); mem_free(grid);
+        return false;
+    }
+    uint32_t bgs[12] = {background(im)};
+    int nbg = 1, nfound = 0, ncands = 0;
+    scan_avatars(im, ocr, grid, queue, step, cols, rows, bgs[0], bgs[0], true, found, &nfound, cands, &ncands, r);
+    for (int i = 0; i < ocr->n && nbg < COUNTOF(bgs); ++i) {
+        RECT t = ocr->line[i].rc;
+        if (line_matched(t, found, nfound)) continue;
+        uint32_t lbg = 0;
+        if (!sample_line_bg(im, t, &lbg)) continue;
+        bool seen = false;
+        for (int j = 0; j < nbg && !seen; ++j)
+            seen = !foreground(lbg, bgs[j]);
+        if (seen || !on_panel_bg(im, t, MAXI(20, t.bottom - t.top), bgs[0])) continue;
+        bgs[nbg++] = lbg;
+    }
+    for (int k = 1; k < nbg; ++k)
+        scan_avatars(im, ocr, grid, queue, step, cols, rows, bgs[k], bgs[0], false, found, &nfound, cands, &ncands, r);
+    if (nfound > 0 && ncands > 0) match_column_candidates(im, step, cands, ncands, found, &nfound, r);
+    if (nfound > 0) recover_column_avatars(im, ocr, step, bgs[0], found, &nfound, r);
+    mem_free(cands);
+    mem_free(found);
     mem_free(queue);
     mem_free(grid);
     return true;
