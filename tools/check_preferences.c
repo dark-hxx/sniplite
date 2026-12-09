@@ -254,7 +254,7 @@ static void check_toolbar(void)
 /* Hold the receiver outside its message loop until the actual switch has returned.
  * The timeout lets a regressed synchronous call finish and report the failure. */
 static HANDLE daemon_ready, allow_reload;
-static bool daemon_open_capture;
+static bool daemon_open_capture, daemon_exit_ask_off;
 static ToolbarLayout daemon_toolbar;
 static LRESULT CALLBACK test_daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -268,6 +268,11 @@ static LRESULT CALLBACK test_daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         Config cfg;
         daemon_open_capture = lp && config_load(&cfg) && cfg.open_capture;
         return 1; /* first key registered */
+    }
+    if (m == WM_APP_PREFERENCES && wp == IDC_EXIT_ASK) {
+        Config cfg;
+        daemon_exit_ask_off = !lp && config_load(&cfg) && !cfg.exit_ask;
+        return 1;
     }
     return DefWindowProcW(h, m, wp, lp);
 }
@@ -302,6 +307,7 @@ static void check_switch_latency(void)
         double start = now_ms();
         click(PG_GENERAL, IDC_OPEN_CAPTURE);
         double elapsed = now_ms() - start;
+        click(PG_CAPTURE, IDC_EXIT_ASK);
         select_page(PG_CAPTURE);
         HWND list = GetDlgItem(S.page[PG_CAPTURE], PREF_TOOL_LIST);
         HWND act_list = GetDlgItem(S.page[PG_CAPTURE], PREF_ACTION_LIST);
@@ -347,7 +353,9 @@ static void check_switch_latency(void)
           (daemon_toolbar.action_folded & (1u << TB_ACT_REC)) && !daemon_toolbar.fold,
           "Daemon missed the saved toolbar or action edits");
     check(daemon_open_capture, "Daemon did not read the saved switch");
+    check(daemon_exit_ask_off, "Daemon did not receive exit_ask switch off");
     test_daemon = NULL;
+    click(PG_CAPTURE, IDC_EXIT_ASK); /* restore exit_ask default */
     select_page(PG_CAPTURE);
     HWND list = GetDlgItem(S.page[PG_CAPTURE], PREF_TOOL_LIST);
     HWND act_list = GetDlgItem(S.page[PG_CAPTURE], PREF_ACTION_LIST);

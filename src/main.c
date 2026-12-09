@@ -21,6 +21,7 @@
 #include "ov_layout.inc"
 #include <dwmapi.h>
 #include <emmintrin.h>
+#include <math.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <windowsx.h>
@@ -1939,7 +1940,7 @@ void record_begin_gif(int x, int y, int w, int h) { record_start(x, y, w, h, REC
 
 /* ---- leaving a capture ---------------------------------------------------------------------- */
 
-static INT_PTR CALLBACK leave_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+static INT_PTR CALLBACK leave_fallback_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
 {
     (void)lp;
     switch (m) {
@@ -1966,6 +1967,463 @@ static INT_PTR CALLBACK leave_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     return FALSE;
 }
 
+/* Themed modal confirmation matching preferences' alert card (light, dark, high contrast). */
+#define LEAVE_CLASS L"sniplite.leave"
+enum { LV_OK = 0, LV_CANCEL = 1, LV_CHECK = 2 };
+
+static struct {
+    bool dark, high, border, keep, keys;
+    int result;          /* 0 while open, else IDOK or IDCANCEL */
+    int focus, hot, down; /* LV_* or -1 */
+    float scale;
+    COLORREF card, ink, field, line, accent, on_accent;
+    HFONT body, bold;
+    RECT icon, ask, check_row, check_box, check_text, button[2];
+} lv;
+
+static int lv_dip(int v) { return (int)((float)v * lv.scale + 0.5f); }
+
+static COLORREF lv_tone(COLORREF a, COLORREF b, int alpha)
+{
+    return RGB((GetRValue(a) * (255 - alpha) + GetRValue(b) * alpha) / 255,
+               (GetGValue(a) * (255 - alpha) + GetGValue(b) * alpha) / 255,
+               (GetBValue(a) * (255 - alpha) + GetBValue(b) * alpha) / 255);
+}
+
+static DWORD lv_dib(COLORREF c) { return (DWORD)GetRValue(c) << 16 | (DWORD)GetGValue(c) << 8 | GetBValue(c); }
+
+static void lv_put(DWORD *d, COLORREF c, float coverage)
+{
+    if (coverage >= .999f)
+        *d = lv_dib(c);
+    else if (coverage > .002f) {
+        COLORREF bg = RGB((*d >> 16) & 255, (*d >> 8) & 255, *d & 255);
+        *d = lv_dib(lv_tone(bg, c, (int)(coverage * 255.f + .5f)));
+    }
+}
+
+static void lv_shape(DWORD *bits, int w, int h, float l, float t, float r, float b, float radius, float ring, COLORREF c)
+{
+    if (!bits || r <= l || b <= t)
+        return;
+    GdiFlush();
+    float cx = (l + r) * .5f, cy = (t + b) * .5f, hw = (r - l) * .5f, hh = (b - t) * .5f;
+    radius = CLAMPI(radius, 0.f, MINI(hw, hh));
+    int x0 = MAXI(0, (int)l - 1), y0 = MAXI(0, (int)t - 1);
+    int x1 = MINI(w, (int)r + 1), y1 = MINI(h, (int)b + 1);
+    for (int y = y0; y < y1; y++) {
+        float qy = fabsf(y + .5f - cy) - (hh - radius);
+        DWORD *row = bits + (size_t)y * (size_t)w;
+        for (int x = x0; x < x1; x++) {
+            float qx = fabsf(x + .5f - cx) - (hw - radius), d;
+            if (qx <= 0.f && qy <= 0.f)
+                d = MAXI(qx, qy) - radius;
+            else {
+                float ax = MAXI(qx, 0.f), ay = MAXI(qy, 0.f);
+                d = sqrtf(ax * ax + ay * ay) - radius;
+            }
+            float cover = CLAMPI(.5f - d, 0.f, 1.f);
+            if (ring > 0.f)
+                cover -= CLAMPI(.5f - d - ring, 0.f, 1.f);
+            lv_put(row + x, c, cover);
+        }
+    }
+}
+
+static void lv_line(DWORD *bits, int w, int h, float ax, float ay, float bx, float by, float width, COLORREF c)
+{
+    if (!bits)
+        return;
+    GdiFlush();
+    float half = width * .5f, dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    int x0 = MAXI(0, (int)(MINI(ax, bx) - half) - 1), y0 = MAXI(0, (int)(MINI(ay, by) - half) - 1);
+    int x1 = MINI(w, (int)(MAXI(ax, bx) + half) + 2), y1 = MINI(h, (int)(MAXI(ay, by) + half) + 2);
+    for (int y = y0; y < y1; y++) {
+        DWORD *row = bits + (size_t)y * (size_t)w;
+        for (int x = x0; x < x1; x++) {
+            float qx = x + .5f - ax, qy = y + .5f - ay;
+            float k = len2 > 0.f ? CLAMPI((qx * dx + qy * dy) / len2, 0.f, 1.f) : 0.f;
+            qx -= k * dx;
+            qy -= k * dy;
+            lv_put(row + x, c, CLAMPI(half + .5f - sqrtf(qx * qx + qy * qy), 0.f, 1.f));
+        }
+    }
+}
+
+static void lv_palette(void)
+{
+    HIGHCONTRASTW hc = {sizeof hc};
+    SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0);
+    lv.high = (hc.dwFlags & HCF_HIGHCONTRASTON) != 0;
+    lv.dark = !lv.high && theme_is_dark(D.cfg.theme);
+    if (lv.high) {
+        lv.card = GetSysColor(COLOR_WINDOW);
+        lv.ink = lv.line = GetSysColor(COLOR_WINDOWTEXT);
+        lv.field = GetSysColor(COLOR_BTNFACE);
+        lv.accent = GetSysColor(COLOR_HIGHLIGHT);
+        lv.on_accent = GetSysColor(COLOR_HIGHLIGHTTEXT);
+    } else if (lv.dark) {
+        lv.card = RGB(44, 44, 46);
+        lv.ink = RGB(245, 245, 247);
+        lv.field = RGB(58, 58, 60);
+        lv.line = RGB(72, 72, 74);
+        lv.accent = RGB(10, 132, 255);
+        lv.on_accent = RGB(255, 255, 255);
+    } else {
+        lv.card = RGB(255, 255, 255);
+        lv.ink = RGB(29, 29, 31);
+        lv.field = RGB(240, 240, 244);
+        lv.line = RGB(222, 222, 228);
+        lv.accent = RGB(0, 122, 255);
+        lv.on_accent = RGB(255, 255, 255);
+    }
+}
+
+static int lv_hit(LPARAM l)
+{
+    POINT p = {GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+    for (int i = 0; i < 2; i++)
+        if (PtInRect(&lv.button[i], p))
+            return i;
+    if (PtInRect(&lv.check_row, p))
+        return LV_CHECK;
+    return -1;
+}
+
+static void lv_paint(HWND h, HDC target)
+{
+    RECT r;
+    GetClientRect(h, &r);
+    if (r.right <= 0 || r.bottom <= 0)
+        return;
+    BITMAPINFO bi = {.bmiHeader = {sizeof(BITMAPINFOHEADER), r.right, -r.bottom, 1, 32, BI_RGB}};
+    DWORD *bits = NULL;
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP bmp = dc ? CreateDIBSection(target, &bi, DIB_RGB_COLORS, (void **)&bits, NULL, 0) : NULL;
+    if (!bmp) {
+        if (dc)
+            DeleteDC(dc);
+        return;
+    }
+    HGDIOBJ old_bmp = SelectObject(dc, bmp), old_font = SelectObject(dc, lv.bold);
+    SetDCBrushColor(dc, lv.card);
+    FillRect(dc, &r, GetStockObject(DC_BRUSH));
+    if (lv.border) {
+        HBRUSH br = CreateSolidBrush(lv.line);
+        if (br) {
+            FrameRect(dc, &r, br);
+            DeleteObject(br);
+        }
+    }
+    int side = lv.icon.right - lv.icon.left;
+    HICON icon = (HICON)LoadImageW(D.inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, side, side, 0);
+    if (icon) {
+        DrawIconEx(dc, lv.icon.left, lv.icon.top, icon, side, side, 0, NULL, DI_NORMAL);
+        DestroyIcon(icon);
+    }
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, lv.ink);
+    RECT ask = lv.ask;
+    DrawTextW(dc, T(LEAVE_ASK), -1, &ask, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+
+    /* Checkbox row */
+    bool c_lit = lv.hot == LV_CHECK, c_down = c_lit && lv.down == LV_CHECK;
+    float cb_rad = (float)lv_dip(4);
+    RECT cb = lv.check_box;
+    if (lv.keep) {
+        COLORREF fill = lv.accent;
+        if (c_down)
+            fill = lv_tone(fill, lv.ink, 50);
+        else if (c_lit)
+            fill = lv_tone(fill, RGB(255, 255, 255), 24);
+        lv_shape(bits, r.right, r.bottom, (float)cb.left, (float)cb.top, (float)cb.right, (float)cb.bottom, cb_rad, 0.f, fill);
+        RECT in = cb;
+        InflateRect(&in, -lv_dip(3), -lv_dip(3));
+        float cl = (float)in.left, ct = (float)in.top, cs = (float)(in.right - in.left);
+        float cw = MAXI(1.4f, (float)lv_dip(17) / 10.f);
+        lv_line(bits, r.right, r.bottom, cl + cs * .14f, ct + cs * .54f, cl + cs * .40f, ct + cs * .78f, cw, lv.on_accent);
+        lv_line(bits, r.right, r.bottom, cl + cs * .40f, ct + cs * .78f, cl + cs * .88f, ct + cs * .24f, cw, lv.on_accent);
+    } else {
+        COLORREF edge = lv.high ? lv.ink : lv_tone(lv.card, lv.ink, c_lit ? 130 : lv.dark ? 95 : 68);
+        lv_shape(bits, r.right, r.bottom, (float)cb.left, (float)cb.top, (float)cb.right, (float)cb.bottom, cb_rad, 0.f, edge);
+        lv_shape(bits, r.right, r.bottom, (float)cb.left + 1.f, (float)cb.top + 1.f, (float)cb.right - 1.f,
+                 (float)cb.bottom - 1.f, MAXI(0.f, cb_rad - 1.f), 0.f, lv.card);
+    }
+    if (lv.keys && lv.focus == LV_CHECK) {
+        float g = (float)lv_dip(3);
+        lv_shape(bits, r.right, r.bottom, cb.left - g, cb.top - g, cb.right + g, cb.bottom + g, cb_rad + g,
+                 MAXI(1.5f, (float)lv_dip(15) / 10.f), lv.high ? lv.ink : lv_tone(lv.card, lv.accent, 150));
+    }
+    SelectObject(dc, lv.body);
+    SetTextColor(dc, lv.ink);
+    RECT ct = lv.check_text;
+    DrawTextW(dc, T(LEAVE_KEEP), -1, &ct, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    /* Action buttons: 0 primary (Leave), 1 secondary (Cancel) */
+    for (int i = 0; i < 2; i++) {
+        RECT b = lv.button[i];
+        bool primary = i == LV_OK, lit = lv.hot == i, pressed = lit && lv.down == i;
+        COLORREF face = primary ? lv.accent : lv.field;
+        if (pressed)
+            face = lv_tone(face, lv.ink, primary ? 60 : 30);
+        else if (lit)
+            face = primary ? lv_tone(face, RGB(255, 255, 255), 30) : lv_tone(face, lv.ink, 14);
+        float rad = (float)lv_dip(7);
+        lv_shape(bits, r.right, r.bottom, (float)b.left, (float)b.top, (float)b.right, (float)b.bottom, rad, 0.f, face);
+        if (lv.high && !primary)
+            lv_shape(bits, r.right, r.bottom, (float)b.left, (float)b.top, (float)b.right, (float)b.bottom, rad, 1.f, lv.ink);
+        if (lv.keys && lv.focus == i) {
+            float g = (float)lv_dip(3);
+            lv_shape(bits, r.right, r.bottom, b.left - g, b.top - g, b.right + g, b.bottom + g, rad + g,
+                     MAXI(1.5f, (float)lv_dip(15) / 10.f), lv.high ? lv.ink : lv_tone(lv.card, lv.accent, 150));
+        }
+        SelectObject(dc, primary ? lv.bold : lv.body);
+        SetTextColor(dc, primary ? lv.on_accent : lv.ink);
+        DrawTextW(dc, primary ? T(LEAVE_YES) : T(O_CANCEL_BTN), -1, &b, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+    GdiFlush();
+    BitBlt(target, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, old_font);
+    SelectObject(dc, old_bmp);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+}
+
+static LRESULT CALLBACK leave_wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    switch (m) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+    case WM_PRINTCLIENT: {
+        PAINTSTRUCT ps;
+        HDC dc = m == WM_PAINT ? BeginPaint(h, &ps) : (HDC)w;
+        lv_paint(h, dc);
+        if (m == WM_PAINT)
+            EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        int hot = lv_hit(l);
+        if (hot != lv.hot) {
+            lv.hot = hot;
+            TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0};
+            TrackMouseEvent(&t);
+            InvalidateRect(h, NULL, FALSE);
+        }
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        lv.hot = -1;
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_LBUTTONDOWN:
+        lv.down = lv_hit(l);
+        lv.keys = false;
+        if (lv.down >= 0) {
+            lv.focus = lv.down;
+            SetCapture(h);
+        }
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_LBUTTONUP: {
+        int was = lv.down;
+        lv.down = -1;
+        if (GetCapture() == h)
+            ReleaseCapture();
+        if (was >= 0 && lv_hit(l) == was) {
+            if (was == LV_CHECK)
+                lv.keep = !lv.keep;
+            else
+                lv.result = was == LV_OK ? IDOK : IDCANCEL;
+        }
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+        lv.down = -1;
+        InvalidateRect(h, NULL, FALSE);
+        return 0;
+    case WM_KEYDOWN:
+        if (w == VK_ESCAPE) {
+            lv.result = IDCANCEL;
+        } else if (w == VK_RETURN) {
+            lv.result = lv.focus == LV_CANCEL ? IDCANCEL : IDOK;
+        } else if (w == VK_SPACE) {
+            if (lv.focus == LV_CHECK) {
+                lv.keep = !lv.keep;
+                InvalidateRect(h, NULL, FALSE);
+            } else {
+                lv.result = lv.focus == LV_CANCEL ? IDCANCEL : IDOK;
+            }
+        } else if (w == VK_TAB) {
+            static const int next_fwd[3] = {LV_CHECK, LV_OK, LV_CANCEL};
+            static const int next_bak[3] = {LV_CANCEL, LV_CHECK, LV_OK};
+            lv.focus = GetKeyState(VK_SHIFT) < 0 ? next_bak[lv.focus] : next_fwd[lv.focus];
+            lv.keys = true;
+            InvalidateRect(h, NULL, FALSE);
+        } else if (w == VK_LEFT || w == VK_RIGHT) {
+            lv.focus = lv.focus == LV_CHECK ? (w == VK_LEFT ? LV_CANCEL : LV_OK) : (lv.focus ^ 1);
+            lv.keys = true;
+            InvalidateRect(h, NULL, FALSE);
+        } else if (w == VK_UP || w == VK_DOWN) {
+            lv.focus = lv.focus == LV_CHECK ? LV_OK : LV_CHECK;
+            lv.keys = true;
+            InvalidateRect(h, NULL, FALSE);
+        }
+        return 0;
+    case WM_CLOSE:
+        lv.result = IDCANCEL;
+        return 0;
+    case WM_DESTROY:
+        if (!lv.result)
+            lv.result = IDCANCEL;
+        return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static int leave_popup(HWND owner)
+{
+    WNDCLASSW wc = {CS_DROPSHADOW, leave_wnd_proc, 0, 0, D.inst, NULL, LoadCursorW(NULL, IDC_ARROW), NULL, NULL, LEAVE_CLASS};
+    RegisterClassW(&wc);
+
+    POINT pt = {0};
+    if (!GetCursorPos(&pt) && owner) {
+        RECT r;
+        if (GetWindowRect(owner, &r))
+            pt = (POINT){(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+    }
+    HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi = {sizeof mi};
+    RECT work = {0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+    if (mon && GetMonitorInfoW(mon, &mi))
+        work = mi.rcWork;
+
+    memset(&lv, 0, sizeof lv);
+    lv.scale = dpi_scale_of(mon);
+    lv.keep = true;
+    lv.focus = LV_OK;
+    lv.hot = lv.down = -1;
+    lv_palette();
+
+    LOGFONTW lf = {0};
+    lstrcpynW(lf.lfFaceName, T(FONT), LF_FACESIZE);
+    lf.lfQuality = CLEARTYPE_QUALITY;
+    lf.lfHeight = -lv_dip(14);
+    lf.lfWeight = FW_NORMAL;
+    lv.body = CreateFontIndirectW(&lf);
+    lf.lfWeight = FW_SEMIBOLD;
+    lv.bold = CreateFontIndirectW(&lf);
+
+    int pad = lv_dip(22), side = lv_dip(36), gap = lv_dip(14), cb_sz = lv_dip(16), cb_gap = lv_dip(8);
+    int bh = lv_dip(32), bgap = lv_dip(10);
+    int width = lv_dip(340);
+    int btn_w[2] = {lv_dip(84), lv_dip(84)};
+    int ask_h = lv_dip(20), chk_w = lv_dip(120), chk_h = lv_dip(18);
+    HDC dc = GetDC(owner);
+    if (dc) {
+        HGDIOBJ old = SelectObject(dc, lv.bold);
+        for (int i = 0; i < 2; i++) {
+            SelectObject(dc, i == LV_OK ? lv.bold : lv.body);
+            RECT t = {0};
+            DrawTextW(dc, i == LV_OK ? T(LEAVE_YES) : T(O_CANCEL_BTN), -1, &t, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            btn_w[i] = MAXI(lv_dip(84), t.right + lv_dip(32));
+        }
+        RECT ct = {0};
+        SelectObject(dc, lv.body);
+        DrawTextW(dc, T(LEAVE_KEEP), -1, &ct, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+        chk_w = ct.right;
+        chk_h = MAXI(cb_sz, ct.bottom);
+
+        int min_w = MAXI(width, pad * 2 + side + gap + cb_sz + cb_gap + chk_w + lv_dip(8));
+        min_w = MAXI(min_w, pad * 2 + btn_w[0] + btn_w[1] + bgap);
+        int max_w = MAXI(lv_dip(240), (work.right - work.left) - lv_dip(32));
+        width = MINI(min_w, max_w);
+
+        RECT ask_rc = {0, 0, MAXI(1, width - pad * 2 - side - gap), 0};
+        SelectObject(dc, lv.bold);
+        DrawTextW(dc, T(LEAVE_ASK), -1, &ask_rc, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+        ask_h = MAXI(ask_rc.bottom, lv_dip(20));
+        SelectObject(dc, old);
+        ReleaseDC(owner, dc);
+    }
+
+    int text_x = pad + side + gap;
+    int chk_row_h = chk_h + lv_dip(6);
+    int content_h = ask_h + lv_dip(10) + chk_row_h;
+    int block_h = MAXI(side, content_h);
+    int height = pad + block_h + lv_dip(20) + bh + pad;
+
+    lv.icon = (RECT){pad, pad, pad + side, pad + side};
+    lv.ask = (RECT){text_x, pad, width - pad, pad + ask_h};
+    int chk_top = pad + ask_h + lv_dip(10);
+    int cb_top = chk_top + (chk_row_h - cb_sz) / 2;
+    lv.check_box = (RECT){text_x, cb_top, text_x + cb_sz, cb_top + cb_sz};
+    lv.check_text = (RECT){text_x + cb_sz + cb_gap, chk_top, width - pad, chk_top + chk_row_h};
+    lv.check_row = (RECT){text_x - lv_dip(2), chk_top, MINI(width - pad, text_x + cb_sz + cb_gap + chk_w + lv_dip(6)),
+                          chk_top + chk_row_h};
+
+    int btop = height - pad - bh, bright = width - pad;
+    for (int i = 0; i < 2; i++) {
+        lv.button[i] = (RECT){bright - btn_w[i], btop, bright, btop + bh};
+        bright -= btn_w[i] + bgap;
+    }
+
+    int margin = lv_dip(8);
+    int x = CLAMPI(pt.x - width / 2, work.left + margin, MAXI(work.left + margin, work.right - width - margin));
+    int y = CLAMPI(pt.y - height / 2, work.top + margin, MAXI(work.top + margin, work.bottom - height - margin));
+
+    HWND w = CreateWindowExW(WS_EX_TOOLWINDOW, LEAVE_CLASS, L"sniplite", WS_POPUP, x, y, width, height, owner, NULL, D.inst, NULL);
+    if (!w) {
+        if (lv.body) DeleteObject(lv.body);
+        if (lv.bold) DeleteObject(lv.bold);
+        return (int)lang_dialog_box(D.inst, IDD_LEAVE, owner, leave_fallback_proc);
+    }
+    if (owner != *(HWND *)(O + OV_HWND)) /* a long screenshot goes on beneath it: not in its picture */
+        SetWindowDisplayAffinity(w, 0x11); /* WDA_EXCLUDEFROMCAPTURE */
+    DWORD round = 2; /* DWMWCP_ROUND */
+    lv.border = FAILED(DwmSetWindowAttribute(w, 33, &round, sizeof round)) || lv.high;
+    BOOL use_dark = lv.dark;
+    DwmSetWindowAttribute(w, 20, &use_dark, sizeof use_dark);
+
+    bool owner_enabled = owner && IsWindowEnabled(owner);
+    if (owner_enabled)
+        EnableWindow(owner, FALSE);
+    ShowWindow(w, SW_SHOW);
+    SetForegroundWindow(w);
+    MSG msg;
+    while (!lv.result) {
+        BOOL got = GetMessageW(&msg, NULL, 0, 0);
+        if (got <= 0) {
+            if (!got)
+                PostQuitMessage((int)msg.wParam);
+            lv.result = IDCANCEL;
+            break;
+        }
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    int res = lv.result;
+    bool keep = lv.keep;
+    if (owner_enabled && IsWindow(owner))
+        EnableWindow(owner, TRUE); /* first, so owner keeps focus cleanly */
+    if (IsWindow(w))
+        DestroyWindow(w);
+    if (lv.body)
+        DeleteObject(lv.body);
+    if (lv.bold)
+        DeleteObject(lv.bold);
+    lv.body = lv.bold = NULL;
+    if (!keep) { /* not again: for this run, and into the file */
+        D.cfg.exit_ask = false;
+        config_set_exit_ask(false);
+    }
+    if (res != IDOK && owner && IsWindow(owner) && IsWindowVisible(owner))
+        SetForegroundWindow(owner);
+    return res;
+}
+
 /* May a capture that holds something be left? Asked above owner while the settings want it
  * (exit_ask); the question has a box that switches it off. */
 bool leave_ok(HWND owner)
@@ -1975,7 +2433,7 @@ bool leave_ok(HWND owner)
     if (D.asking)
         return false; /* it is being asked: that answer decides */
     D.asking = true;
-    bool go = lang_dialog_box(D.inst, IDD_LEAVE, owner, leave_proc) == IDOK;
+    bool go = leave_popup(owner) == IDOK;
     D.asking = false;
     return go;
 }
