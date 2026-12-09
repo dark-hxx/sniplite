@@ -1179,8 +1179,8 @@ static bool apply_toolbar(void)
     uint64_t apacked = 0;
     for (int i = TB_ACT_COUNT - 1; i >= 0; i--) {
         unsigned act = S.cfg.toolbar.action_order[i];
-        unsigned entry = act | ((S.cfg.toolbar.action_enabled & (1u << act)) ? 8u : 0u);
-        apacked = (apacked << 4) | entry;
+        unsigned entry = act | ((S.cfg.toolbar.action_enabled & (1u << act)) ? 16u : 0u);
+        apacked = (apacked << 5) | entry;
     }
     notify_daemon(SETTINGS_TOOLBAR_ACTIONS, (LPARAM)apacked);
 
@@ -1212,17 +1212,17 @@ bool settings_read_toolbar(ToolbarLayout *layout, uint64_t packed)
 
 bool settings_read_toolbar_actions(ToolbarLayout *layout, uint64_t packed)
 {
-    _Static_assert(TB_ACT_COUNT * 4 <= 64 && TB_ACT_COUNT <= 8, "action layout fits in LPARAM");
+    _Static_assert(TB_ACT_COUNT * 5 <= 64 && TB_ACT_COUNT <= 16, "action layout fits in LPARAM");
     ToolbarLayout saved = *layout;
     saved.action_enabled = 0;
     unsigned seen = 0;
-    for (int i = 0; i < TB_ACT_COUNT; i++, packed >>= 4) {
-        unsigned act = packed & 7;
+    for (int i = 0; i < TB_ACT_COUNT; i++, packed >>= 5) {
+        unsigned act = packed & 15;
         if (act >= TB_ACT_COUNT || (seen & (1u << act)))
             return false;
         seen |= 1u << act;
         saved.action_order[i] = (uint8_t)act;
-        if (packed & 8)
+        if (packed & 16)
             saved.action_enabled |= 1u << act;
     }
     *layout = saved;
@@ -1242,6 +1242,7 @@ bool settings_set_switch(Config *cfg, int id, bool on)
     switch (id) {
     case IDC_TRAY: cfg->tray = on; break;
     case IDC_OPEN_CAPTURE: cfg->open_capture = on; break;
+    case IDC_DEBUG_LOG: cfg->debug_log = on; break;
     case IDC_PIN_TOP: cfg->pin_top = on; break;
     case IDC_PIN_TEXT: cfg->pin_text = on; break;
     case IDC_U_AUTO: cfg->auto_update = on; break;
@@ -1406,6 +1407,18 @@ static void page_command(HWND page, int id, int code, HWND ctl)
         if (S.shell_exec)
             S.shell_exec(S.dlg, L"open", path, NULL, NULL, SW_SHOWNORMAL);
         break;
+    case IDC_OPEN_LOG:
+        ensure_ini(path);
+        config_log_path(path, COUNTOF(path));
+        if (path[0]) {
+            HANDLE f = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
+                                   FILE_ATTRIBUTE_NORMAL, NULL);
+            if (f != INVALID_HANDLE_VALUE)
+                CloseHandle(f);
+            if (S.shell_exec)
+                S.shell_exec(S.dlg, L"open", path, NULL, NULL, SW_SHOWNORMAL);
+        }
+        break;
     case IDC_OPEN_DIR: { /* Explorer by its full path: by name alone the current folder, the program's, comes first */
         WCHAR explorer[MAX_PATH + 16];
         UINT n = GetSystemWindowsDirectoryW(explorer, MAX_PATH);
@@ -1463,6 +1476,8 @@ static void page_command(HWND page, int id, int code, HWND ctl)
             CheckDlgButton(page, IDC_TRAY, d.tray ? BST_CHECKED : BST_UNCHECKED);
             S.cfg.open_capture = d.open_capture;
             CheckDlgButton(page, IDC_OPEN_CAPTURE, d.open_capture ? BST_CHECKED : BST_UNCHECKED);
+            S.cfg.debug_log = d.debug_log;
+            CheckDlgButton(page, IDC_DEBUG_LOG, d.debug_log ? BST_CHECKED : BST_UNCHECKED);
             S.cfg.theme = d.theme;
             SendDlgItemMessageW(page, IDC_THEME, CB_SETCURSEL, (WPARAM)d.theme, 0);
             if (!S.portable && (autostart_on() || autostart_set(true))) /* on by default */
@@ -2105,6 +2120,7 @@ static const uint8_t kActionBtns[TB_ACT_COUNT] = {
     [TB_ACT_LONG] = B_LONG,
     [TB_ACT_REC] = B_REC,
     [TB_ACT_GIF] = B_GIF,
+    [TB_ACT_PRIVACY] = B_PRIVACY,
 };
 static bool is_action_list(HWND h) { return GetDlgCtrlID(h) == PREF_ACTION_LIST; }
 static int list_count(HWND h) { return is_action_list(h) ? TB_ACT_COUNT : T_LAST; }
@@ -2131,8 +2147,8 @@ typedef struct {
 
 static void toollist_split_tip(bool actions, int item, const WCHAR **name, int *nlen, const WCHAR **sc)
 {
-    _Static_assert(IC_TRANSLATE - IC_UNDO == B_TRANSLATE - B_UNDO, "action icon order");
-    _Static_assert(S_TIP_TRANSLATE - S_TIP_UNDO == B_TRANSLATE - B_UNDO, "action tip order");
+    _Static_assert(IC_PRIVACY - IC_UNDO == B_PRIVACY - B_UNDO, "action icon order");
+    _Static_assert(S_TIP_PRIVACY - S_TIP_UNDO == B_PRIVACY - B_UNDO, "action tip order");
     const WCHAR *txt = actions ? g_tr[S_TIP_UNDO + (kActionBtns[item] - B_UNDO)] : g_tr[S_TIP_TOOL1 + item - T_RECT];
     *name = txt ? txt : L"";
     const WCHAR *gap = txt ? wcsstr(txt, L"  ") : NULL;
@@ -2757,6 +2773,7 @@ static void populate_page(int i)
         CheckDlgButton(p, IDC_AUTOSTART, autostart_on());
         CheckDlgButton(p, IDC_TRAY, S.cfg.tray);
         CheckDlgButton(p, IDC_OPEN_CAPTURE, S.cfg.open_capture);
+        CheckDlgButton(p, IDC_DEBUG_LOG, S.cfg.debug_log);
         break;
     case PG_CAPTURE:
         CheckDlgButton(p, PREF_TOOL_FOLD, S.cfg.toolbar.fold);

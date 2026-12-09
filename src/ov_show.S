@@ -563,6 +563,11 @@ FUNC ov_cancel
         ENDPROLOG
         cmp byte ptr OV(OV_ACTIVE), 0
         je .Lca_ret
+        cmp dword ptr [rip + g_log_enabled], 0
+        je .Lca_nolog
+        mov ecx, dword ptr OV(OV_PHASE)
+        call log_ov_cancel
+.Lca_nolog:
         call capture_closing            /* for the caller of `capture` (main.c) */
         cmp byte ptr OV(OV_PICKER), 0   /* only the picker hides the overlay from captures */
         je .Lca_wda
@@ -1213,7 +1218,15 @@ FUNC finish
         ENDPROLOG
         mov ebx, ecx
         call privacy_waiting
-        test al, al
+        movzx esi, al
+        cmp dword ptr [rip + g_log_enabled], 0
+        je .Lfi_nolog
+        mov ecx, ebx
+        mov edx, dword ptr OV(OV_PHASE)
+        mov r8d, esi
+        call log_ov_finish
+.Lfi_nolog:
+        test esi, esi
         jnz .Lfi_ret
         cmp dword ptr OV(OV_PHASE), PH_SELECT
         jne .Lfi_edit
@@ -2806,6 +2819,12 @@ FUNC on_button
         ALLOC 32
         ENDPROLOG
         mov ebx, ecx
+        cmp dword ptr [rip + g_log_enabled], 0
+        je .Lob_nolog
+        mov ecx, ebx
+        mov edx, dword ptr OV(OV_PHASE)
+        call log_ov_btn
+.Lob_nolog:
         call ov_preview_hide
         cmp ebx, B_MORE
         je 0f
@@ -2872,6 +2891,11 @@ FUNC on_button
         call ocr_translate              /* translated in place, a card beside it (ocr_ui.c) */
         jmp .Lob_refresh
 8:
+        cmp ebx, B_PRIVACY
+        jne 9f
+        call ocr_privacy                /* privacy masks on the current selection (ocr_ui.c) */
+        jmp .Lob_refresh
+9:
         mov ecx, ACT_OCR
         cmp ebx, B_OCRCOPY
         je .Lob_finish

@@ -93,7 +93,7 @@ O:      .space OV_BYTES
 .Lf_1_05:       .long 0x3F866666        /* 1.05f */
 .Lf_1_25:       .long 0x3FA00000        /* 1.25f */
 
-        .if TB_ITEMS - 2 + 17 > 40 /* commands plus the largest property bar must fit Item[40] */
+        .if TB_ITEMS - 2 + 18 > 44 /* commands plus the largest property bar must fit BAR_ITEMS_BYTES */
         .error "Toolbar and property buttons exceed the paint buffers"
         .endif
 /* the bars' colors, by P_* (ov_layout.inc) */

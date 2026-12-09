@@ -39,8 +39,8 @@
 #include "settings.h"
 #include "shot.h"
 #include "ov_layout.inc"
-_Static_assert(IC_TRANSLATE - IC_UNDO == B_TRANSLATE - B_UNDO, "toolbar command icons stay in ID order");
-_Static_assert(S_TIP_TRANSLATE - S_TIP_UNDO == B_TRANSLATE - B_UNDO, "toolbar command tips stay in ID order");
+_Static_assert(IC_PRIVACY - IC_UNDO == B_PRIVACY - B_UNDO, "toolbar command icons stay in ID order");
+_Static_assert(S_TIP_PRIVACY - S_TIP_UNDO == B_PRIVACY - B_UNDO, "toolbar command tips stay in ID order");
 #include <dwmapi.h>
 #include <math.h>
 #include <windowsx.h>

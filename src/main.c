@@ -86,7 +86,7 @@ extern const uint32_t *ui_pal;
 int tb_order[TB_ITEMS], tb_count;
 unsigned tb_enabled;
 int tb_more_tools[T_LAST], tb_more_tools_count;
-int tb_more_actions[8], tb_more_actions_count;
+int tb_more_actions[TB_ACT_COUNT], tb_more_actions_count;
 extern uint32_t ovp_scale_key;
 
 void ov_toolbar_begin(void)
@@ -94,7 +94,7 @@ void ov_toolbar_begin(void)
     static const int kActionBtn[TB_ACT_COUNT] = {
         [TB_ACT_PIN] = B_PIN,       [TB_ACT_SAVE] = B_SAVE,   [TB_ACT_TRANSLATE] = B_TRANSLATE,
         [TB_ACT_OCR] = B_OCR,       [TB_ACT_OCRCOPY] = B_OCRCOPY, [TB_ACT_LONG] = B_LONG,
-        [TB_ACT_REC] = B_REC,       [TB_ACT_GIF] = B_GIF,
+        [TB_ACT_REC] = B_REC,       [TB_ACT_GIF] = B_GIF,       [TB_ACT_PRIVACY] = B_PRIVACY,
     };
     _Static_assert(T_LAST + 1 + 2 + 1 + TB_ACT_COUNT + 2 <= TB_ITEMS, "toolbar capacity");
     tb_count = 0;
@@ -630,8 +630,18 @@ static void update_schedule(const Config *c)
 }
 
 /* Apply settings. force_keys re-registers every hotkey (after the preferences window). */
+static void log_sync(bool on)
+{
+    WCHAR p[MAX_PATH];
+    config_log_path(p, COUNTOF(p));
+    log_configure(p, on);
+}
+
 static void apply_config(const Config *in, bool force_keys)
 {
+    log_sync(in->debug_log);
+    LOGF("cfg", "apply once=%d gdi=%d open_cap=%d tray=%d fold=%d ocr=%d", D.once, in->gdi, in->open_capture, in->tray,
+         in->toolbar.fold, ocr_there);
     Config one;
     const Config *c = in;
     if (D.once) { /* no hotkeys and no tray icon, so nothing to watch for them nor an update check */
@@ -1682,6 +1692,7 @@ static void capture_end(int how, const uint32_t *px, int w, int h)
 
 void capture_note(int how, const WCHAR *file, bool ok)
 {
+    LOGF("cap", "note how=%d ok=%d K.phase=%d", how, ok, K.phase);
     if (K.phase == CAP_NONE)
         return;
     if (how == END_LONG_DONE) {
@@ -1767,7 +1778,7 @@ static volatile LONG g_rec_busy; /* a recording is starting or running: its help
 /* Is anything left? */
 static bool once_busy(void)
 {
-    return K.phase != CAP_NONE || ov_active() || pin_count() || D.settings || D.helpers || g_rec_busy;
+    return K.phase != CAP_NONE || ov_active() || scroll_edit_active() || pin_count() || D.settings || D.helpers || g_rec_busy;
 }
 
 /* Opened by hand, as the Startup folder's shortcut opens it too, without arguments: was it that shortcut? Windows
@@ -2380,8 +2391,6 @@ static int leave_popup(HWND owner)
         if (lv.bold) DeleteObject(lv.bold);
         return (int)lang_dialog_box(D.inst, IDD_LEAVE, owner, leave_fallback_proc);
     }
-    if (owner != *(HWND *)(O + OV_HWND)) /* a long screenshot goes on beneath it: not in its picture */
-        SetWindowDisplayAffinity(w, 0x11); /* WDA_EXCLUDEFROMCAPTURE */
     DWORD round = 2; /* DWMWCP_ROUND */
     lv.border = FAILED(DwmSetWindowAttribute(w, 33, &round, sizeof round)) || lv.high;
     BOOL use_dark = lv.dark;
@@ -2425,10 +2434,10 @@ static int leave_popup(HWND owner)
 }
 
 /* May a capture that holds something be left? Asked above owner while the settings want it
- * (exit_ask); the question has a box that switches it off. */
+ * (exit_ask, unless open_capture is enabled); the question has a box that switches it off. */
 bool leave_ok(HWND owner)
 {
-    if (!D.cfg.exit_ask)
+    if (!D.cfg.exit_ask || D.cfg.open_capture)
         return true;
     if (D.asking)
         return false; /* it is being asked: that answer decides */
@@ -2860,6 +2869,10 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
                 on = false;
             if (!settings_set_switch(&D.cfg, id, on))
                 return 0;
+            if (id == IDC_DEBUG_LOG) {
+                log_sync(on);
+                LOGF("cfg", "debug_log switched on=%d", on);
+            }
             if (id == IDC_PIN_TOP)
                 pin_top_all(on);
             if (id == IDC_TRAY) {
@@ -2884,12 +2897,14 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         also_failed();
         return 0;
     case WM_APP_CAPTURE_END: /* what the capture began in the message that closed it is done (0), or something else (1) */
+        LOGF("main", "capture_end wp=%d K.phase=%d once=%d busy=%d", (int)wp, K.phase, D.once, once_busy());
         if (K.phase == CAP_CLOSED && !wp)
             capture_end(K.how, NULL, 0, 0);
         if (D.once && !once_busy()) /* a once process: nothing is left */
             SendMessageW(h, WM_CLOSE, 0, 0);
         return 0;
     case WM_HOTKEY:
+        LOGF("hk", "id=%d ov_active=%d asking=%d", (int)wp, ov_active(), D.asking);
         if (wp == HK_CAPTURE) {
             if (!ov_active())
                 ov_begin();
@@ -2943,7 +2958,10 @@ static LRESULT CALLBACK daemon_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             front_check(NULL);
         return 0;
     case WM_CLOSE:
+        LOGF("main", "WM_CLOSE once=%d K.phase=%d", D.once, K.phase);
         ov_cancel();
+        scroll_edit_close();
+        long_cancel();
         pin_close_all();
         edge_ruler_hide();
         ipc_close(ipc_find_dialog(SHORTCUTS_MARK)); /* its windows go with it */
@@ -3062,6 +3080,7 @@ static int daemon_main(HINSTANCE inst, int argc, WCHAR **argv, bool from_cli, in
     if (so.backend)
         c.gdi = so.backend == 2;
     apply_config(&c, true);
+    LOGF("main", "start once=%d open=%d from_cli=%d hk_cap_ok=%d", D.once, open, from_cli, D.hk[HK_CAPTURE].ok);
 
     if (!from_cli && !hotkeys_ok()) {
         Str msg = {0};

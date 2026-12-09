@@ -392,6 +392,8 @@ static int compose_page(int which, int width, bool create)
         card_open(f);
         line_text(f, IDC_INI_PATH, S.ini_path, 44, LOOK_MUTED);
         line_buttons(f, IDC_OPEN_DIR, T(G_OPEN_DIR), IDC_OPEN_INI, T(G_OPEN_INI));
+        line_switch(f, IDC_DEBUG_LOG, T(G_DEBUG_LOG), S_G_DEBUG_LOG_NOTE);
+        line_link(f, IDC_OPEN_LOG, T(G_OPEN_LOG));
         card_close(f);
         break;
     case PG_CAPTURE:

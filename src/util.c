@@ -417,7 +417,6 @@ HWND win_make_frame(const WCHAR *cls, RECT rc, int t, DWORD extra_ex)
                                GetModuleHandleW(NULL), NULL);
     if (!wnd)
         return NULL;
-    SetWindowDisplayAffinity(wnd, 0x11); /* WDA_EXCLUDEFROMCAPTURE */
     if (extra_ex & WS_EX_LAYERED)
         SetLayeredWindowAttributes(wnd, 0, 255, LWA_ALPHA);
     win_set_hollow_rgn(wnd, w, h, t);
@@ -517,5 +516,110 @@ bool shell_reveal_file(const WCHAR *path)
     WCHAR arg[2 * MAX_PATH + 16];
     wsprintfW(arg, L"/select,\"%s\"", path);
     return shell_open(explorer, arg);
+}
+
+volatile LONG g_log_enabled;
+static SRWLOCK g_log_lock = SRWLOCK_INIT;
+static WCHAR g_log_path[MAX_PATH];
+static bool g_log_crash_hooked;
+
+static void log_write_raw(const char *line, int len)
+{
+    if (!g_log_path[0] || len <= 0)
+        return;
+    AcquireSRWLockExclusive(&g_log_lock);
+    HANDLE h = CreateFileW(g_log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE) {
+        LARGE_INTEGER sz;
+        if (GetFileSizeEx(h, &sz) && sz.QuadPart >= 2 * 1024 * 1024) {
+            CloseHandle(h);
+            WCHAR old[MAX_PATH + 8];
+            lstrcpynW(old, g_log_path, MAX_PATH);
+            lstrcatW(old, L".old");
+            MoveFileExW(g_log_path, old, MOVEFILE_REPLACE_EXISTING);
+            h = CreateFileW(g_log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, NULL);
+        }
+        if (h != INVALID_HANDLE_VALUE) {
+            DWORD written = 0;
+            WriteFile(h, line, (DWORD)len, &written, NULL);
+            CloseHandle(h);
+        }
+    }
+    ReleaseSRWLockExclusive(&g_log_lock);
+}
+
+static LONG WINAPI log_crash_filter(EXCEPTION_POINTERS *ep)
+{
+    if (g_log_enabled && ep && ep->ExceptionRecord) {
+        uintptr_t base = (uintptr_t)GetModuleHandleW(NULL);
+        uintptr_t addr = (uintptr_t)ep->ExceptionRecord->ExceptionAddress;
+        unsigned rva = (addr >= base && addr - base < 0x10000000u) ? (unsigned)(addr - base) : 0u;
+        log_writef("crash", "code=0x%08lX rva=0x%08X", (unsigned long)ep->ExceptionRecord->ExceptionCode, rva);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void log_configure(const WCHAR *path, bool enabled)
+{
+    AcquireSRWLockExclusive(&g_log_lock);
+    if (path && path[0])
+        lstrcpynW(g_log_path, path, COUNTOF(g_log_path));
+    ReleaseSRWLockExclusive(&g_log_lock);
+    InterlockedExchange(&g_log_enabled, enabled ? 1 : 0);
+    if (enabled && !g_log_crash_hooked) {
+        g_log_crash_hooked = true;
+        SetUnhandledExceptionFilter(log_crash_filter);
+    }
+}
+
+void log_writef(const char *tag, const char *fmt, ...)
+{
+    if (!g_log_enabled || !g_log_path[0])
+        return;
+    char msg[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    wvsprintfA(msg, fmt, ap);
+    va_end(ap);
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    DWORD pid = GetCurrentProcessId();
+    char buf[1200];
+    int head = wsprintfA(buf, "%04u-%02u-%02u %02u:%02u:%02u.%03u [%lu] [%s] ",
+                         st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds,
+                         (unsigned long)pid, tag ? tag : "");
+    int mlen = lstrlenA(msg);
+    int cap = COUNTOF(buf) - head - 3;
+    if (mlen > cap)
+        mlen = cap;
+    if (mlen > 0)
+        memcpy(buf + head, msg, (size_t)mlen);
+    int n = head + mlen;
+    buf[n++] = '\r';
+    buf[n++] = '\n';
+    buf[n] = 0;
+    log_write_raw(buf, n);
+}
+
+void log_ov_key(int vk, int ctrl, int shift, int phase_te)
+{
+    LOGF("ov", "key vk=0x%02X ctrl=%d shift=%d phase=%d te=%d", vk, ctrl, shift, phase_te & 0xFF, (phase_te >> 8) & 0xFF);
+}
+
+void log_ov_btn(int id, int phase)
+{
+    LOGF("ov", "btn id=%d phase=%d", id, phase);
+}
+
+void log_ov_finish(int act, int phase, int waiting)
+{
+    LOGF("ov", "finish act=%d phase=%d privacy_waiting=%d", act, phase, waiting);
+}
+
+void log_ov_cancel(int phase)
+{
+    LOGF("ov", "cancel phase=%d", phase);
 }
 #endif

@@ -1,5 +1,6 @@
 /* Folded toolbar overflow popup: shows overflow annotation tools and secondary capture actions. */
 #include "ov_more.h"
+#include "config.h"
 #include "ov_layout.inc"
 #include "draw.h"
 #include "image.h"
@@ -10,7 +11,7 @@
 extern unsigned char O[OV_BYTES];
 extern const uint32_t *ui_pal;
 extern int tb_more_tools[T_LAST], tb_more_tools_count;
-extern int tb_more_actions[8], tb_more_actions_count;
+extern int tb_more_actions[TB_ACT_COUNT], tb_more_actions_count;
 
 typedef struct { int id; RECT rc; } OvItem;
 _Static_assert(sizeof(OvItem) == ITEM_BYTES, "item layout");
@@ -20,7 +21,7 @@ extern const WCHAR *tip_text(int id, int tool);
 extern void on_button(int id);
 extern void ensure_ui_font(void);
 
-#define MORE_MAX (T_LAST + 8)
+#define MORE_MAX (T_LAST + TB_ACT_COUNT)
 #define MORE_CLASS L"sniplite.more"
 
 typedef struct {
@@ -89,7 +90,7 @@ static void split_tip(const WCHAR *txt, const WCHAR **name, int *name_len, const
 static int entry_icon(int id)
 {
     _Static_assert(IC_LENS - IC_RECT == T_LENS - T_RECT, "tool icons");
-    _Static_assert(IC_TRANSLATE - IC_UNDO == B_TRANSLATE - B_UNDO, "action icons");
+    _Static_assert(IC_PRIVACY - IC_UNDO == B_PRIVACY - B_UNDO, "action icons");
     if (id >= T_RECT && id <= T_LAST)
         return IC_RECT + (id - T_RECT);
     if (id >= B_UNDO && id <= B_LAST)
