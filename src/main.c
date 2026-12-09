@@ -86,7 +86,7 @@ extern const uint32_t *ui_pal;
 int tb_order[TB_ITEMS], tb_count;
 unsigned tb_enabled;
 int tb_more_tools[T_LAST], tb_more_tools_count;
-int tb_more_actions[TB_ACT_COUNT], tb_more_actions_count;
+int tb_more_actions[TB_ACT_COUNT + 1], tb_more_actions_count;
 extern uint32_t ovp_scale_key;
 
 void ov_toolbar_begin(void)
@@ -115,9 +115,9 @@ void ov_toolbar_begin(void)
         if (tb_count)
             tb_order[tb_count++] = -1;
         tb_order[tb_count++] = B_UNDO;
-        tb_order[tb_count++] = B_REDO;
         tb_order[tb_count++] = -1;
-        int main_act[TB_ACT_COUNT], n_main_act = 0;
+        tb_more_actions[tb_more_actions_count++] = B_REDO;
+        bool save = false;
         for (int i = 0; i < TB_ACT_COUNT; i++) {
             int act = D.cfg.toolbar.action_order[i];
             unsigned bit = 1u << act;
@@ -128,13 +128,14 @@ void ov_toolbar_begin(void)
                 continue;
             if (D.cfg.toolbar.action_folded & bit)
                 tb_more_actions[tb_more_actions_count++] = id;
+            else if (id == B_SAVE)
+                save = true;
             else
-                main_act[n_main_act++] = id;
+                tb_order[tb_count++] = id;
         }
-        if (tb_more_tools_count + tb_more_actions_count > 0)
-            tb_order[tb_count++] = B_MORE;
-        for (int i = 0; i < n_main_act; i++)
-            tb_order[tb_count++] = main_act[i];
+        tb_order[tb_count++] = B_MORE; /* redo remains available even without other folded items */
+        if (save)
+            tb_order[tb_count++] = B_SAVE;
         tb_order[tb_count++] = B_CLOSE;
         tb_order[tb_count++] = B_OK;
     } else {
@@ -148,14 +149,19 @@ void ov_toolbar_begin(void)
         tb_order[tb_count++] = B_UNDO;
         tb_order[tb_count++] = B_REDO;
         tb_order[tb_count++] = -1;
+        bool save = false;
         for (int i = 0; i < TB_ACT_COUNT; i++) {
             int act = D.cfg.toolbar.action_order[i];
             int id = kActionBtn[act];
             if (!(D.cfg.toolbar.action_enabled & (1u << act)))
                 continue;
-            if (ocr_there || (id != B_OCR && id != B_OCRCOPY))
+            if (id == B_SAVE)
+                save = true;
+            else if (ocr_there || (id != B_OCR && id != B_OCRCOPY))
                 tb_order[tb_count++] = id;
         }
+        if (save)
+            tb_order[tb_count++] = B_SAVE;
         tb_order[tb_count++] = B_CLOSE;
         tb_order[tb_count++] = B_OK;
     }

@@ -1287,14 +1287,14 @@ X(P_GITHUB, "在 GitHub 查看项目", "在 GitHub 檢視專案", "View on GitHu
 X(P_GLOBAL, "全局快捷键", "全域快速鍵", "Global shortcuts", "グローバルショートカット", "전역 단축키", "Raccourcis globaux", "Globale Tastenkürzel", "Atajos globales")
 X(P_TOOLBAR, "标注工具栏", "標註工具列", "Annotation toolbar", "注釈ツールバー", "주석 도구 모음",
   "Barre d’annotation", "Anmerkungsleiste", "Barra de anotaciones")
-X(P_TOOLBAR_HINT, "拖动调整工具与功能按钮顺序，右侧开关启用或停用并联动对应快捷键。开启折叠后，点击每项旁的“主栏 / 折叠”切换按钮，决定直接显示还是收进更多菜单。更改从下次截图生效。",
-  "拖曳調整工具與功能按鈕順序，右側開關啟用或停用並連動對應快速鍵。開啟摺疊後，點擊每項旁的「主列 / 摺疊」切換按鈕，決定直接顯示還是收進更多選單。變更從下次截圖生效。",
-  "Drag items to reorder tools and actions and toggle switches to enable them and their shortcuts. When folded, click Bar / More next to each item to keep it on the main bar or hide it in the More menu. Changes apply on the next capture.",
-  "ドラッグしてツールと機能の順番を並び替え、右側のスイッチで有効・無効（ショートカットも連動）を切り替えます。折りたたむと各項目の「表示 / 格納」でメインバー表示と「その他」メニュー収納を切り替えられます。次の撮影から適用されます。",
-  "항목을 드래그하여 도구와 기능 순서를 바꾸고 오른쪽 스위치로 활성화와 단축키를 전환합니다. 접기를 켜면 각 항목 옆의 '표시 / 접기' 버튼으로 기본 표시와 더보기 메뉴 숨김을 선택할 수 있습니다. 다음 캡처부터 적용됩니다.",
-  "Faites glisser pour réorganiser les outils et actions et utilisez les interrupteurs pour activer ou désactiver chaque élément et son raccourci. Lorsque la barre est repliée, cliquez sur Barre / Plus pour choisir l’affichage direct ou dans le menu Plus. Effectif à la prochaine capture.",
-  "Elemente zum Sortieren ziehen und über die Schalter samt Tastenkürzel aktivieren oder deaktivieren. Bei eingeklappter Leiste legt Leiste / Mehr pro Eintrag fest, ob er direkt sichtbar bleibt oder ins Mehr-Menü wandert. Gilt ab der nächsten Aufnahme.",
-  "Arrastra para reordenar herramientas y acciones y usa los interruptores para activarlas o desactivarlas junto con su atajo. Al contraer, pulsa Barra / Más en cada fila para mostrarla en la barra principal o ocultarla en el menú Más. Se aplica en la próxima captura.")
+X(P_TOOLBAR_HINT, "拖动调整工具与功能按钮顺序，右侧开关联动启用状态与快捷键。开启折叠后，用每项旁的“主栏 / 折叠”决定直接显示还是收进更多。主栏的保存固定在取消左侧。更改从下次截图生效。",
+  "拖曳調整工具與功能按鈕順序，右側開關連動啟用狀態與快速鍵。開啟摺疊後，用每項旁的「主列 / 摺疊」決定直接顯示還是收進更多。主列的儲存固定在取消左側。變更從下次截圖生效。",
+  "Drag to reorder tools and actions; switches toggle them and their shortcuts. When folded, Bar / More chooses direct display or the More menu. Save on the bar stays just before Cancel. Changes apply on the next capture.",
+  "ドラッグでツールと機能を並び替え、スイッチで有効・無効とショートカットを切り替えます。折りたたむと「表示 / 格納」でバーか「その他」を選べます。バーの保存はキャンセルの直前に固定されます。次の撮影から適用されます。",
+  "드래그로 도구와 기능 순서를 바꾸고 스위치로 항목과 단축키를 전환합니다. 접기를 켜면 '표시 / 접기'로 기본 표시와 더보기를 선택합니다. 기본 도구 모음의 저장은 취소 바로 앞에 고정됩니다. 다음 캡처부터 적용됩니다.",
+  "Glissez pour réorganiser outils et actions ; les interrupteurs activent aussi leurs raccourcis. Barre / Plus choisit l’affichage direct ou le menu Plus. Sauvegarder reste juste avant Annuler dans la barre. Effectif à la prochaine capture.",
+  "Zum Sortieren ziehen; Schalter aktivieren Einträge samt Tastenkürzel. Bei eingeklappter Leiste wählt Leiste / Mehr zwischen direkter Anzeige und Menü. Speichern bleibt direkt vor Abbrechen. Gilt ab der nächsten Aufnahme.",
+  "Arrastra para reordenar; los interruptores activan elementos y atajos. Al contraer, Barra / Más elige la barra o el menú Más. Guardar queda justo antes de Cancelar en la barra. Se aplica en la próxima captura.")
 X(P_TOOL_FOLD, "折叠工具栏", "摺疊工具列", "Fold toolbar", "ツールバーを折りたたむ", "도구 모음 접기",
   "Replier la barre d’outils", "Werkzeugleiste einklappen", "Contraer barra de herramientas")
 X(P_TOOLBAR_ACTIONS, "右侧功能按钮", "右側功能按鈕", "Right-side actions", "右側の機能ボタン", "오른쪽 기능 버튼",

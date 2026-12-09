@@ -109,7 +109,7 @@ static void check_toolbar(void)
     check(disk.toolbar.fold, "Fold toolbar switch did not persist re-enabled state");
 
     unsigned def_tools_more = 0;
-    for (int t = T_MOSAIC; t <= T_LAST; t++)
+    for (int t = T_NUMBER; t <= T_LAST; t++)
         def_tools_more |= 1u << t;
     unsigned def_act_more = (1u << TB_ACT_TRANSLATE) | (1u << TB_ACT_OCRCOPY) | (1u << TB_ACT_GIF) | (1u << TB_ACT_PRIVACY);
     check(disk.toolbar.folded == def_tools_more && disk.toolbar.action_folded == def_act_more &&
@@ -117,11 +117,11 @@ static void check_toolbar(void)
                                           (1u << TB_ACT_OCR) | (1u << TB_ACT_LONG) | (1u << TB_ACT_REC))),
           "Default More-menu fold masks missed keeping OCR/Long/Record unfolded");
 
-    tool_row_fold_toggle(list, 6); /* unfold mosaic */
+    tool_row_fold_toggle(list, 6); /* fold mosaic */
     tool_row_fold_toggle(act_list, TB_ACT_REC); /* fold record */
     tool_row_fold_toggle(act_list, TB_ACT_TRANSLATE); /* unfold translate */
     config_load(&disk);
-    check(disk.toolbar.folded == (def_tools_more & ~(1u << T_MOSAIC)) &&
+    check(disk.toolbar.folded == (def_tools_more | (1u << T_MOSAIC)) &&
           disk.toolbar.action_folded == ((def_act_more & ~(1u << TB_ACT_TRANSLATE)) | (1u << TB_ACT_REC)),
           "Per-row fold pill toggles did not persist");
 
@@ -350,7 +350,7 @@ static void check_switch_latency(void)
     }
     check(daemon_toolbar.order[0] == T_ELLIPSE && daemon_toolbar.enabled == S.cfg.toolbar.enabled &&
           !(daemon_toolbar.enabled & (1u << T_ELLIPSE)) &&
-          daemon_toolbar.folded == S.cfg.toolbar.folded && !(daemon_toolbar.folded & (1u << T_MOSAIC)) &&
+          daemon_toolbar.folded == S.cfg.toolbar.folded && (daemon_toolbar.folded & (1u << T_MOSAIC)) &&
           daemon_toolbar.action_order[0] == TB_ACT_SAVE &&
           daemon_toolbar.action_enabled == S.cfg.toolbar.action_enabled &&
           !(daemon_toolbar.action_enabled & (1u << TB_ACT_SAVE)) &&

@@ -11,7 +11,7 @@
 extern unsigned char O[OV_BYTES];
 extern const uint32_t *ui_pal;
 extern int tb_more_tools[T_LAST], tb_more_tools_count;
-extern int tb_more_actions[TB_ACT_COUNT], tb_more_actions_count;
+extern int tb_more_actions[], tb_more_actions_count;
 
 typedef struct { int id; RECT rc; } OvItem;
 _Static_assert(sizeof(OvItem) == ITEM_BYTES, "item layout");
@@ -21,7 +21,7 @@ extern const WCHAR *tip_text(int id, int tool);
 extern void on_button(int id);
 extern void ensure_ui_font(void);
 
-#define MORE_MAX (T_LAST + TB_ACT_COUNT)
+#define MORE_MAX (T_LAST + TB_ACT_COUNT + 1)
 #define MORE_CLASS L"sniplite.more"
 
 typedef struct {
@@ -106,6 +106,11 @@ static int hit_entry(POINT p)
     return -1;
 }
 
+static bool entry_disabled(int id)
+{
+    return id == B_REDO && get_int(OV_NOPS) >= get_int(OV_NOPS_ALL);
+}
+
 static void paint_menu(HWND h)
 {
     PAINTSTRUCT ps;
@@ -135,13 +140,14 @@ static void paint_menu(HWND h)
             int id = M.entries[i].id;
             RECT r = M.entries[i].rc;
             bool active = (id >= T_RECT && id <= T_LAST && id == cur_tool);
-            bool hovered = M.hover == i;
+            bool disabled = entry_disabled(id);
+            bool hovered = M.hover == i && !disabled;
             bool pressed = M.down == i && hovered;
             if (active || hovered || pressed) {
                 uint32_t bg = active ? ui_pal[P_ON] : pressed ? ui_pal[P_DOWN] : ui_pal[P_HOVER];
                 d_fill(&s, r, bg);
             }
-            uint32_t fg = active ? ui_pal[P_ICON_ON] : ui_pal[P_ICON];
+            uint32_t fg = disabled ? ui_pal[P_ICON_OFF] : active ? ui_pal[P_ICON_ON] : ui_pal[P_ICON];
             int ic = entry_icon(id);
             if (ic >= 0) {
                 float ix = (float)(r.left + pad_x);
@@ -205,6 +211,8 @@ static LRESULT CALLBACK more_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     case WM_LBUTTONDOWN: {
         POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
         M.down = hit_entry(p);
+        if (M.down >= 0 && entry_disabled(M.entries[M.down].id))
+            M.down = -1;
         if (M.down >= 0)
             SetCapture(h);
         InvalidateRect(h, NULL, FALSE);

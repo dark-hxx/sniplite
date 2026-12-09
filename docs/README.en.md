@@ -32,7 +32,7 @@
 - **Measure**: a screen ruler measures the distance, size and angle between two points; Shift snaps to 0°/45°/90°, Alt measures from the centre, Enter copies the readout; an edge ruler keeps ticks along the top and left edges, and a crosshair follows the mouse with a coordinate box when it stops and a pixel loupe — the two run and switch independently in the tray menu
 - **Text recognition**: read the text in a capture, tables included; an optional module that runs entirely on your computer
 - **Long screenshots**: scroll down to extend the capture, or scroll back up to trim the bottom
-- **Record**: select an area and press Ctrl+Shift+R for MP4 (H.264) or Ctrl+Shift+G (the GIF button to the left of Record) for GIF, with pause/resume support; the tray menu, or a hotkey you set on the Hotkeys page of Settings, starts a recording straight after you pick the area
+- **Record**: select an area and press Ctrl+Shift+R for MP4 (H.264) or Ctrl+Shift+G (GIF in the More menu) for GIF, with pause/resume support; the tray menu, or a hotkey you set on the Hotkeys page of Settings, starts a recording straight after you pick the area
 - **Clean**: no ads, open source, no logs, no data collected
 - **Multilingual**: 8 languages, following Windows unless you pick one
 
@@ -124,7 +124,7 @@ Select the area, press Ctrl+L, and scroll the page yourself: sniplite stitches i
 
 **How do I record the screen?**
 
-Select the area and press Ctrl+Shift+R (or the Record button) for MP4, or Ctrl+Shift+G (the GIF button to its left) for GIF: a bar styled to match the screenshot toolbar appears with format, FPS, audio, cursor, countdown and start controls; while recording, it shows elapsed time, pause and stop buttons. Click stop or press Esc to finish, and the file is saved to the recording location, with a notice. Settings → Capture has a separate **Recording save location** (leave it empty to use the default save location); the folder is created when it is gone. Click pause (or press Ctrl+Shift+P) to pause, and the paused time is left out of the video; the mouse pointer is recorded too. Recording uses the graphics card (DXGI Desktop Duplication and Media Foundation), needs Windows 10 or 11 and covers one monitor at a time; content protected by the hardware (some players, DRM video) shows as black. The recording bar is kept out of the video.
+Select the area and press Ctrl+Shift+R (or the Record button) for MP4, or Ctrl+Shift+G (GIF in the More menu) for GIF: a bar styled to match the screenshot toolbar appears with format, FPS, audio, cursor, countdown and start controls; while recording, it shows elapsed time, pause and stop buttons. Click stop or press Esc to finish, and the file is saved to the recording location, with a notice. Settings → Capture has a separate **Recording save location** (leave it empty to use the default save location); the folder is created when it is gone. Click pause (or press Ctrl+Shift+P) to pause, and the paused time is left out of the video; the mouse pointer is recorded too. Recording uses the graphics card (DXGI Desktop Duplication and Media Foundation), needs Windows 10 or 11 and covers one monitor at a time; content protected by the hardware (some players, DRM video) shows as black. The recording bar is kept out of the video.
 
 **How do I pick a color?**
 
@@ -179,11 +179,13 @@ Settings → Translate manages the built-in free Google service and custom Chat 
 
 Image translation groups OCR lines locally with line2para. The portable edition with OCR includes the model. Other editions download about 3 MB on first use with an online service. For offline use, copy the model into `ocr/` beforehand. [Model and offline setup](line2para.md)
 
-After selecting a capture region, click the “文/A” button between Copy text and Pin to translate it. If OCR is missing, the button opens the module installation settings.
+After selecting a capture region, choose Translate selection from the toolbar’s More menu. If OCR is missing, the action opens the module installation settings.
 
 Translate clipboard text or a screen region from the tray, with three optional shortcuts in Hotkeys (unbound by default). CLI: `sniplite translate --text "Hello" --to zh-CN --json`; also supports `--clipboard`, UTF-8 `--stdin`, `--image` (requires OCR), `--list`, and Ctrl+C cancellation. `--window` / `--capture` only launch the GUI workflow.
 
 ## Settings
+
+The default toolbar shows Rectangle, Ellipse, Line, Arrow, Pen, Highlighter, Mosaic and Text, followed by Undo, Pin, OCR (when installed), Long screenshot, Record, More, Save, Cancel and Copy. Redo and secondary tools/actions are in More. Save stays immediately before Cancel; Copy uses the two-page icon. Turning off toolbar folding shows all enabled items, including Redo. Existing custom layouts are preserved; reset the Capture page to apply the new default visible items.
 
 Under **Settings → Capture → Annotation toolbar**, select a tool such as Rectangle or Ellipse and move it up or down, or turn it off. Changes apply on the next capture. Moving a tool preserves its shortcut, and turning it off disables its shortcut as well.
 

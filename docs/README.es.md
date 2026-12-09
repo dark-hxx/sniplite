@@ -32,7 +32,7 @@
 - **Medir**: una regla de pantalla mide la distancia, el tamaño y el ángulo entre dos puntos; Mayús ajusta a 0°/45°/90°, Alt mide desde el centro e Intro copia la lectura; la regla de borde mantiene marcas en el borde superior e izquierdo, con una cruz fina que sigue el ratón, un cuadro de coordenadas y una lupa de píxeles al detenerse
 - **Reconocimiento de texto**: lee el texto de una captura, tablas incluidas; un módulo opcional que funciona por completo en tu equipo
 - **Capturas con desplazamiento**: desplázate hacia abajo para ampliar la captura y hacia arriba para recortar la parte inferior
-- **Grabación**: selecciona una zona y pulsa Ctrl+Shift+R para MP4 (H.264) o Ctrl+Shift+G (el botón GIF a la izquierda de Grabar) para GIF, con pausa y reanudación; el menú de la bandeja, o un atajo que pongas en la pestaña Atajos de los ajustes, empieza a grabar en cuanto eliges la zona
+- **Grabación**: selecciona una zona y pulsa Ctrl+Shift+R para MP4 (H.264) o Ctrl+Shift+G (GIF en el menú Más) para GIF, con pausa y reanudación; el menú de la bandeja, o un atajo que pongas en la pestaña Atajos de los ajustes, empieza a grabar en cuanto eliges la zona
 - **Limpio**: sin anuncios, de código abierto, sin archivos de registro, sin recopilar datos
 - **Multilingüe**: 8 idiomas; sigue el de Windows salvo que elijas otro
 
@@ -128,7 +128,7 @@ Selecciona la zona, pulsa Ctrl+L y desplaza la página tú mismo: sniplite la va
 
 **¿Cómo grabo la pantalla?**
 
-Selecciona la zona y pulsa Ctrl+Shift+R (o el botón Grabar) para MP4, o Ctrl+Shift+G (el botón GIF a su izquierda) para GIF: aparece una barra con el mismo estilo que la de captura, con ajustes de formato, FPS, audio, cursor, cuenta atrás e inicio; durante la grabación muestra el tiempo transcurrido, pausa y detener. Pulsa detener o Esc para terminar, y el archivo se guarda en la carpeta configurada, con un aviso. Pulsa pausa (o Ctrl+Shift+P) para pausar, y el tiempo en pausa no aparece en el vídeo; el puntero del ratón también se graba. La grabación usa la tarjeta gráfica (duplicación de escritorio DXGI y Media Foundation), requiere Windows 10 u 11 y cubre un monitor a la vez; el contenido protegido por el hardware (algunos reproductores, vídeo DRM) sale en negro. La barra de grabación no aparece en el vídeo.
+Selecciona la zona y pulsa Ctrl+Shift+R (o el botón Grabar) para MP4, o Ctrl+Shift+G (GIF en el menú Más) para GIF: aparece una barra con el mismo estilo que la de captura, con ajustes de formato, FPS, audio, cursor, cuenta atrás e inicio; durante la grabación muestra el tiempo transcurrido, pausa y detener. Pulsa detener o Esc para terminar, y el archivo se guarda en la carpeta configurada, con un aviso. Pulsa pausa (o Ctrl+Shift+P) para pausar, y el tiempo en pausa no aparece en el vídeo; el puntero del ratón también se graba. La grabación usa la tarjeta gráfica (duplicación de escritorio DXGI y Media Foundation), requiere Windows 10 u 11 y cubre un monitor a la vez; el contenido protegido por el hardware (algunos reproductores, vídeo DRM) sale en negro. La barra de grabación no aparece en el vídeo.
 
 **¿Dónde se guardan las capturas?**
 
@@ -175,11 +175,13 @@ Ajustes → Traducir permite gestionar Google gratuito integrado y servicios per
 
 La traducción de imágenes agrupa las líneas localmente con line2para. La edición portátil con OCR incluye el modelo. Las demás ediciones descargan unos 3 MB en la primera traducción de imágenes en línea. Para usarlo sin conexión, copie el modelo en `ocr/` de antemano. [Modelo y preparación sin conexión](line2para.md)
 
-Tras seleccionar una región, pulsa « 文/A », entre Copiar texto y Fijar, para traducirla. Si falta OCR, se abren los ajustes de instalación del módulo.
+Tras seleccionar una región, elige Traducir selección en el menú Más de la barra. Si falta OCR, se abren los ajustes de instalación del módulo.
 
 Traduce el portapapeles o una región desde la bandeja, con tres atajos opcionales sin asignar por defecto. CLI: `sniplite translate --text "Hello" --to es --json`. Admite `--clipboard`, `--stdin` UTF-8, `--image` (requiere OCR), `--list` y cancelación con Ctrl+C. `--window` / `--capture` solo abren la interfaz.
 
 ## Ajustes
+
+La barra predeterminada muestra Rectángulo, Elipse, Línea, Flecha, Lápiz, Resaltador, Mosaico y Texto, seguidos de Deshacer, Fijar, OCR (si está instalado), Captura larga, Grabar, Más, Guardar, Cancelar y Copiar. Rehacer y las herramientas/acciones secundarias están en Más. Guardar queda justo antes de Cancelar; Copiar usa el icono de dos hojas. Al desactivar el plegado aparecen todos los elementos habilitados, incluido Rehacer. Se conservan los ajustes personalizados; restablece la página Captura para aplicar los nuevos elementos visibles por defecto.
 
 En **Ajustes → Captura → Barra de anotaciones**, selecciona una herramienta, como el rectángulo o la elipse, y súbela, bájala o desactívala. Los cambios se aplican en la siguiente captura. Al mover una herramienta se conserva su atajo y al desactivarla se desactiva también su atajo.
 

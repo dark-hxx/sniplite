@@ -32,7 +32,7 @@
 - **Mesurer** : une règle d'écran mesure la distance, la taille et l'angle entre deux points ; Maj accroche à 0°/45°/90°, Alt mesure depuis le centre et Entrée copie le relevé ; la règle de bord garde des graduations en haut et à gauche de l'écran, avec un fin réticule qui suit la souris, un cadre de coordonnées et une loupe de pixels à l'arrêt
 - **Reconnaissance de texte** : lit le texte d'une capture, tableaux compris ; un module facultatif qui fonctionne entièrement sur votre ordinateur
 - **Captures défilantes** : faites défiler vers le bas pour allonger la capture ou remontez pour en rogner le bas
-- **Enregistrement** : sélectionnez une zone et appuyez sur Ctrl+Shift+R pour enregistrer en MP4 (H.264) ou Ctrl+Shift+G (le bouton GIF à gauche d'Enregistrer) pour un GIF, avec pause/reprise ; le menu de la zone de notification, ou un raccourci que vous définissez dans l'onglet Raccourcis des préférences, lance l'enregistrement dès que la zone est choisie
+- **Enregistrement** : sélectionnez une zone et appuyez sur Ctrl+Shift+R pour enregistrer en MP4 (H.264) ou Ctrl+Shift+G (GIF dans le menu Plus) pour un GIF, avec pause/reprise ; le menu de la zone de notification, ou un raccourci que vous définissez dans l'onglet Raccourcis des préférences, lance l'enregistrement dès que la zone est choisie
 - **Propre** : sans publicité, open source, sans journaux, sans collecte de données
 - **Multilingue** : 8 langues ; suit celle de Windows, sauf si vous en choisissez une
 
@@ -128,7 +128,7 @@ Sélectionnez la zone, appuyez sur Ctrl+L et faites défiler la page vous-même 
 
 **Comment enregistrer l'écran ?**
 
-Sélectionnez la zone et appuyez sur Ctrl+Shift+R (ou sur Enregistrer) pour un MP4, ou Ctrl+Shift+G (le bouton GIF à sa gauche) pour un GIF : une barre assortie à celle de la capture apparaît avec les réglages de format, FPS, audio, curseur, compte à rebours et démarrage ; pendant l'enregistrement, elle affiche le temps écoulé, la pause et l'arrêt. Cliquez sur l'arrêt ou appuyez sur Esc pour terminer, et le fichier est enregistré dans l'emplacement défini, avec une notification. Cliquez sur pause (ou appuyez sur Ctrl+Shift+P) pour mettre en pause, et le temps de pause n'est pas dans la vidéo ; le pointeur de la souris est enregistré aussi. L'enregistrement utilise la carte graphique (duplication de bureau DXGI et Media Foundation), nécessite Windows 10 ou 11 et couvre un seul écran à la fois ; les contenus protégés par le matériel (certains lecteurs, vidéos DRM) apparaissent en noir. La barre d'enregistrement n'apparaît pas dans la vidéo.
+Sélectionnez la zone et appuyez sur Ctrl+Shift+R (ou sur Enregistrer) pour un MP4, ou Ctrl+Shift+G (GIF dans le menu Plus) pour un GIF : une barre assortie à celle de la capture apparaît avec les réglages de format, FPS, audio, curseur, compte à rebours et démarrage ; pendant l'enregistrement, elle affiche le temps écoulé, la pause et l'arrêt. Cliquez sur l'arrêt ou appuyez sur Esc pour terminer, et le fichier est enregistré dans l'emplacement défini, avec une notification. Cliquez sur pause (ou appuyez sur Ctrl+Shift+P) pour mettre en pause, et le temps de pause n'est pas dans la vidéo ; le pointeur de la souris est enregistré aussi. L'enregistrement utilise la carte graphique (duplication de bureau DXGI et Media Foundation), nécessite Windows 10 ou 11 et couvre un seul écran à la fois ; les contenus protégés par le matériel (certains lecteurs, vidéos DRM) apparaissent en noir. La barre d'enregistrement n'apparaît pas dans la vidéo.
 
 **Où sont enregistrées les captures ?**
 
@@ -175,11 +175,13 @@ Préférences → Traduire gère Google gratuit intégré et les services person
 
 La traduction d’images regroupe localement les lignes avec line2para. L’édition portable avec OCR inclut le modèle. Les autres éditions téléchargent environ 3 Mo lors de la première traduction d’image en ligne. Pour une utilisation hors ligne, copiez le modèle au préalable dans `ocr/`. [Modèle et préparation hors ligne](line2para.md)
 
-Après avoir sélectionné une zone, cliquez sur « 文/A » entre Copier le texte et Épingler pour la traduire. Si OCR est absent, les paramètres d’installation du module s’ouvrent.
+Après avoir sélectionné une zone, choisissez Traduire la sélection dans le menu Plus de la barre d’outils. Si OCR est absent, les paramètres d’installation du module s’ouvrent.
 
 Traduisez le presse-papiers ou une zone depuis la barre système, avec trois raccourcis facultatifs (non attribués par défaut). CLI : `sniplite translate --text "Hello" --to fr --json`. Options : `--clipboard`, `--stdin` UTF-8, `--image` (OCR requis), `--list` ; Ctrl+C annule. `--window` / `--capture` lancent uniquement l’interface.
 
 ## Préférences
+
+La barre par défaut affiche Rectangle, Ellipse, Ligne, Flèche, Crayon, Surligneur, Mosaïque et Texte, puis Annuler la modification, Épingler, OCR (si installé), Capture défilante, Enregistrer, Plus, Sauvegarder, Annuler et Copier. Rétablir et les outils/actions secondaires sont dans Plus. Sauvegarder reste juste avant Annuler ; Copier utilise l’icône à deux feuilles. Désactiver le repli affiche tous les éléments activés, dont Rétablir. Les réglages personnalisés sont conservés ; réinitialisez la page Capture pour appliquer les nouveaux éléments visibles par défaut.
 
 Dans **Préférences → Capture → Barre d’annotation**, sélectionnez un outil comme le rectangle ou l’ellipse pour le déplacer vers le haut ou le bas, ou le désactiver. Les changements prennent effet à la prochaine capture. Déplacer un outil conserve son raccourci. Désactiver l’outil désactive aussi son raccourci.
 

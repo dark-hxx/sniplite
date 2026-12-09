@@ -106,7 +106,7 @@ void config_defaults(Config *c)
     for (int tool = T_RECT; tool <= T_LAST; tool++) {
         c->toolbar.order[tool - T_RECT] = (uint8_t)tool;
         c->toolbar.enabled |= 1u << tool;
-        if (tool >= T_MOSAIC)
+        if (tool >= T_NUMBER)
             c->toolbar.folded |= 1u << tool;
     }
     for (int act = 0; act < TB_ACT_COUNT; act++) {

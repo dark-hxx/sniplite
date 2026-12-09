@@ -1,4 +1,4 @@
-/* Real HMENU construction with synthetic pin/ruler/recorder state. */
+/* Real capture toolbar and HMENU construction with synthetic module/pin/ruler/recorder state. */
 #include "../src/common.h"
 static HWND fixture_recorder;
 static HWND fixture_find(const WCHAR *cls, const WCHAR *title) { return fixture_recorder; }
@@ -36,9 +36,122 @@ static LRESULT CALLBACK fixture_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 }
 void check_record_controls(void);
 
+typedef struct { int id; RECT rc; } ToolbarItem;
+extern int tb_items(const void *visual, ToolbarItem *items);
+extern int tb_hit(POINT p);
+
+static void check_toolbar_hits(void)
+{
+    uint8_t saved_visual[VIS_BYTES], visual[VIS_BYTES] = {0};
+    float saved_scale;
+    memcpy(saved_visual, O + OV_VIS, sizeof saved_visual);
+    memcpy(&saved_scale, O + OV_S, sizeof saved_scale);
+    RECT bar = {0, 0, 1600, 100};
+    memcpy(visual + VIS_TB, &bar, sizeof bar);
+    memcpy(O + OV_VIS, visual, sizeof visual);
+    for (int dpi = 0; dpi < 3; dpi++) {
+        float scale = 1.f + .5f * dpi;
+        memcpy(O + OV_S, &scale, sizeof scale);
+        ToolbarItem items[TB_ITEMS + 20];
+        int n = tb_items(visual, items), at = 0;
+        bool matches = true;
+        for (int i = 0; i < tb_count; i++) {
+            if (tb_order[i] < 0)
+                continue;
+            if (at >= n) {
+                matches = false;
+                break;
+            }
+            RECT r = items[at].rc;
+            POINT center = {(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+            matches = matches && items[at].id == tb_order[i] && tb_hit(center) == tb_order[i] &&
+                      tb_hit((POINT){r.right - 1, r.bottom - 1}) == tb_order[i] &&
+                      tb_hit((POINT){r.right, center.y}) != tb_order[i];
+            at++;
+        }
+        tray_check(matches && at == n, "Toolbar drawing and hit testing disagree at 100/150/200% scale");
+    }
+    memcpy(O + OV_VIS, saved_visual, sizeof saved_visual);
+    memcpy(O + OV_S, &saved_scale, sizeof saved_scale);
+}
+
+static int toolbar_index(int id)
+{
+    for (int i = 0; i < tb_count; i++)
+        if (tb_order[i] == id)
+            return i;
+    return -1;
+}
+
+static void check_capture_toolbar(void)
+{
+    Config saved = D.cfg;
+    bool saved_ocr = ocr_there;
+    static const int expected[] = {
+        T_RECT, T_ELLIPSE, T_LINE, T_ARROW, T_PEN, T_MARKER, T_MOSAIC, T_TEXT,
+        -1, B_UNDO, -1, B_PIN, B_OCR, B_LONG, B_REC, B_MORE, B_SAVE, B_CLOSE, B_OK
+    };
+    for (int ocr = 0; ocr < 2; ocr++) {
+        ocr_there = ocr != 0;
+        config_defaults(&D.cfg);
+        ov_toolbar_begin();
+        int at = 0;
+        bool matches = true;
+        for (int i = 0; i < COUNTOF(expected); i++) {
+            if (!ocr && expected[i] == B_OCR)
+                continue;
+            matches = matches && at < tb_count && tb_order[at] == expected[i];
+            at++;
+        }
+        tray_check(matches && at == tb_count, "Default capture toolbar order is incorrect");
+        tray_check(tb_more_tools_count == 3 && tb_more_tools[0] == T_NUMBER &&
+                   tb_more_tools[1] == T_SPOT && tb_more_tools[2] == T_LENS,
+                   "Default More menu hides a common annotation tool");
+        tray_check(toolbar_index(B_REDO) < 0 && tb_more_actions[0] == B_REDO,
+                   "Redo must be in More while Undo stays on the toolbar");
+        check_toolbar_hits();
+
+        D.cfg.toolbar.folded = 0;
+        D.cfg.toolbar.action_folded = 0;
+        ov_toolbar_begin();
+        tray_check(tb_count <= TB_ITEMS && toolbar_index(B_MORE) == tb_count - 4 &&
+                   tb_more_actions_count == 1 && tb_more_actions[0] == B_REDO,
+                   "More must still expose Redo when all configured items are unfolded");
+
+        D.cfg.toolbar.action_folded = 1u << TB_ACT_SAVE;
+        ov_toolbar_begin();
+        tray_check(toolbar_index(B_SAVE) < 0 && tb_more_actions_count == 2 &&
+                   tb_more_actions[1] == B_SAVE, "Folding Save lost its More-menu entry");
+
+        D.cfg.toolbar.action_enabled &= ~(1u << TB_ACT_SAVE);
+        ov_toolbar_begin();
+        tray_check(toolbar_index(B_SAVE) < 0 && tb_more_actions_count == 1,
+                   "Disabling Save left a toolbar or More-menu entry");
+
+        config_defaults(&D.cfg);
+        D.cfg.toolbar.fold = false;
+        ov_toolbar_begin();
+        tray_check(tb_count <= TB_ITEMS && toolbar_index(B_MORE) < 0 && toolbar_index(B_REDO) >= 0 &&
+                   toolbar_index(B_SAVE) == tb_count - 3 && tb_more_tools_count == 0 && tb_more_actions_count == 0,
+                   "Expanded toolbar lost Redo or the Save/Cancel/Copy ending");
+        check_toolbar_hits();
+
+        D.cfg.toolbar.enabled = 0;
+        D.cfg.toolbar.action_enabled = 0;
+        D.cfg.toolbar.fold = true;
+        ov_toolbar_begin();
+        static const int empty[] = {B_UNDO, -1, B_MORE, B_CLOSE, B_OK};
+        tray_check(tb_count == COUNTOF(empty) && !memcmp(tb_order, empty, sizeof empty),
+                   "Disabling configurable items lost history or completion commands");
+    }
+    D.cfg = saved;
+    ocr_there = saved_ocr;
+}
+
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, WCHAR *cmd, int show)
 {
     lang_choose(LG_ZH_CN);
+    check_capture_toolbar();
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = fixture_proc;
     wc.hInstance = inst;

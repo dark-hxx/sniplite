@@ -39,6 +39,12 @@ def _mosaic_svg():
     return "".join(out)
 
 
+COPY_SVG = (
+    '<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />'
+    '<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />'
+)
+
+
 # Exact enum order matching src/draw.h (IC_RECT .. IC_HELP, 45 icons).
 # Geometry sourced from Lucide Icons (https://lucide.dev, ISC License).
 ICONS = [
@@ -89,8 +95,7 @@ ICONS = [
      '<path d="M7 3v4a1 1 0 0 0 1 1h7" />'),
     ("IC_CLOSE", "x",
      '<path d="M18 6 6 18" /><path d="m6 6 12 12" />'),
-    ("IC_OK", "check",
-     '<path d="M20 6 9 17l-5-5" />'),
+    ("IC_OK", "copy", COPY_SVG),
     ("IC_OCR", "scan-text",
      '<path d="M3 7V5a2 2 0 0 1 2-2h2" />'
      '<path d="M17 3h2a2 2 0 0 1 2 2v2" />'
@@ -169,9 +174,7 @@ ICONS = [
      '<path d="m16.5 14.5 5-5" /><path d="m16.5 9.5 5 5" />'),
     ("IC_CURSOR", "mouse-pointer-2",
      '<path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z" />'),
-    ("IC_COPY", "copy",
-     '<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />'
-     '<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />'),
+    ("IC_COPY", "copy", COPY_SVG),
     ("IC_FOLDER", "folder-open",
      '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />'),
     ("IC_SLIDERS", "sliders-horizontal",

@@ -32,7 +32,7 @@
 - **Messen**: Ein Bildschirmlinieal misst Abstand, Größe und Winkel zwischen zwei Punkten; Umschalt rastet auf 0°/45°/90° ein, Alt misst von der Mitte aus, Enter kopiert den Messwert; das Randlineal zeigt dauerhaft Skalen am oberen und linken Bildschirmrand, ein dünnes Fadenkreuz folgt der Maus und zeigt beim Anhalten die Koordinaten samt Pixel-Lupe
 - **Texterkennung**: liest den Text einer Aufnahme, auch Tabellen; ein optionales Modul, das vollständig auf dem eigenen Computer läuft
 - **Scrollaufnahmen**: Nach unten scrollen, um die Aufnahme zu verlängern, oder wieder nach oben scrollen, um das untere Ende zu kürzen
-- **Aufnahme**: Bereich auswählen und Ctrl+Shift+R für MP4 (H.264) oder Ctrl+Shift+G (die GIF-Schaltfläche links neben der Aufnahme) für GIF drücken, mit Pause/Fortsetzen; das Infobereichsmenü oder eine Taste, die Sie in den Einstellungen auf der Seite Tasten festlegen, startet die Aufnahme direkt nach der Bereichsauswahl
+- **Aufnahme**: Bereich auswählen und Ctrl+Shift+R für MP4 (H.264) oder Ctrl+Shift+G (GIF im Menü Mehr) für GIF drücken, mit Pause/Fortsetzen; das Infobereichsmenü oder eine Taste, die Sie in den Einstellungen auf der Seite Tasten festlegen, startet die Aufnahme direkt nach der Bereichsauswahl
 - **Sauber**: keine Werbung, Open Source, keine Protokolle, keine Datensammlung
 - **Mehrsprachig**: 8 Sprachen; richtet sich nach Windows, solange Sie keine wählen
 
@@ -128,7 +128,7 @@ Den Bereich auswählen, Ctrl+L drücken und die Seite selbst scrollen: sniplite 
 
 **Wie nehme ich den Bildschirm auf?**
 
-Bereich auswählen und Ctrl+Shift+R (oder die Aufnahme-Schaltfläche) für MP4 bzw. Ctrl+Shift+G (die GIF-Schaltfläche links daneben) für GIF drücken: Eine Leiste im Stil der Screenshot-Werkzeugleiste erscheint mit Format, FPS, Audio, Cursor, Countdown und Start; während der Aufnahme zeigt sie Laufzeit, Pause und Stopp. Auf Stopp klicken oder Esc drücken, und die Datei wird im festgelegten Aufnahmeordner gespeichert, mit einer Meldung. Pause anklicken (oder Ctrl+Shift+P drücken) hält die Aufnahme an, und die Pausenzeit ist nicht im Video; der Mauszeiger wird ebenfalls aufgenommen. Die Aufnahme nutzt die Grafikkarte (DXGI Desktop Duplication und Media Foundation), setzt Windows 10 oder 11 voraus und erfasst jeweils einen Monitor; hardwaregeschützte Inhalte (manche Player, DRM-Videos) erscheinen schwarz. Die Aufnahmeleiste selbst ist nicht im Video.
+Bereich auswählen und Ctrl+Shift+R (oder die Aufnahme-Schaltfläche) für MP4 bzw. Ctrl+Shift+G (GIF im Menü Mehr) für GIF drücken: Eine Leiste im Stil der Screenshot-Werkzeugleiste erscheint mit Format, FPS, Audio, Cursor, Countdown und Start; während der Aufnahme zeigt sie Laufzeit, Pause und Stopp. Auf Stopp klicken oder Esc drücken, und die Datei wird im festgelegten Aufnahmeordner gespeichert, mit einer Meldung. Pause anklicken (oder Ctrl+Shift+P drücken) hält die Aufnahme an, und die Pausenzeit ist nicht im Video; der Mauszeiger wird ebenfalls aufgenommen. Die Aufnahme nutzt die Grafikkarte (DXGI Desktop Duplication und Media Foundation), setzt Windows 10 oder 11 voraus und erfasst jeweils einen Monitor; hardwaregeschützte Inhalte (manche Player, DRM-Videos) erscheinen schwarz. Die Aufnahmeleiste selbst ist nicht im Video.
 
 **Wo werden die Aufnahmen gespeichert?**
 
@@ -175,11 +175,13 @@ Einstellungen → Übersetzen verwaltet den integrierten kostenlosen Google-Dien
 
 Die Bildübersetzung gruppiert OCR-Zeilen lokal mit line2para. Die portable Ausgabe mit OCR enthält das Modell. Andere Ausgaben laden bei der ersten Online-Bildübersetzung etwa 3 MB herunter. Zur Vorbereitung auf den Offlinebetrieb können Sie das Modell in `ocr/` ablegen. [Modell und Offlinebetrieb](line2para.md)
 
-Nach der Bereichsauswahl übersetzt „文/A“ zwischen Text kopieren und Anheften den ausgewählten Bereich. Fehlt OCR, öffnet die Schaltfläche die Moduleinstellungen zur Installation.
+Nach der Bereichsauswahl wählen Sie Auswahl übersetzen im Menü Mehr der Werkzeugleiste. Fehlt OCR, öffnet die Aktion die Moduleinstellungen zur Installation.
 
 Zwischenablage oder Bildschirmbereich über das Tray übersetzen; drei optionale Tastenkürzel sind standardmäßig unbelegt. CLI: `sniplite translate --text "Hello" --to de --json`. Unterstützt auch `--clipboard`, UTF-8 `--stdin`, `--image` (OCR erforderlich), `--list` und Abbruch mit Ctrl+C. `--window` / `--capture` starten nur die Oberfläche.
 
 ## Einstellungen
+
+Die Standardleiste zeigt Rechteck, Ellipse, Linie, Pfeil, Stift, Textmarker, Mosaik und Text, danach Rückgängig, Anheften, OCR (falls installiert), Scroll-Aufnahme, Aufnahme, Mehr, Speichern, Abbrechen und Kopieren. Wiederholen und weitere Werkzeuge/Aktionen stehen unter Mehr. Speichern bleibt direkt vor Abbrechen; Kopieren verwendet das Symbol mit zwei Blättern. Ohne Einklappen werden alle aktivierten Einträge einschließlich Wiederholen angezeigt. Eigene Einstellungen bleiben erhalten; das Zurücksetzen der Aufnahmeseite übernimmt die neuen standardmäßig sichtbaren Einträge.
 
 Unter **Einstellungen → Aufnahme → Anmerkungsleiste** können Sie ein Werkzeug wie Rechteck oder Ellipse auswählen und nach oben oder unten verschieben oder ausschalten. Die Änderung gilt ab der nächsten Aufnahme. Beim Verschieben bleibt das Tastenkürzel erhalten, beim Ausschalten wird es deaktiviert.
 
